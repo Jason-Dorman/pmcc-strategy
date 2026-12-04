@@ -96,6 +96,9 @@ uv run pmcc batch  --universe configs/universe.yaml                     # every 
 uv run pmcc verify results/                                             # re-derive the invariants from the results (the wheel's too); refuses a dirty tree's
 uv run pmcc export --out web/public/data/                               # results → site data + JSON Schema (refuses results verify fails; the wheel's runs listed apart in the index, W4-01), and live.json from the repo root's live files (--live DIR, L4-01)
 uv run pmcc export --schema-only --out web/public/data/                 # just the JSON Schema, which the site's types come from
+just corp-probe                                                         # CORP research (personal; research/conditional_option_risk_pricing/SPEC.md): LSEG's daily coverage for its underlyings and options → data_cache/probes/corp_probe_*.json
+just corp-pull --plan-only                                              # CORP's pull estimate; drop --plan-only to pull the underlyings and XSP's and SPXW's weekly chains a year a file into the gitignored data_cache/corp/ (LSEG credentials from .env, or Workspace)
+just corp-run                                                           # CORP's backtests from the cache only: coverage, development and validation, the frozen selection, the final test, robustness → research/conditional_option_risk_pricing/results/
 just web-dev                                                            # export, then the site on Vite's dev server
 just web-build                                                          # export, then the static site in web/dist and the dist guard
 just e2e                                                                # build, then the Playwright smoke test over every page

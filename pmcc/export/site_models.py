@@ -60,6 +60,7 @@ class Index(Model):
     universe: Mapping[str, str]  # pooled, headline, pooled_fill_check, suitability → path
     live: str | None = None  # `live.json`, the live wheel's page, once exported (L4-01)
     thesis: str | None = None  # `thesis.json`, the volatility thesis's page, once run (T3-01)
+    corp: str | None = None  # `corp.json`, the CORP research's results page, once run
 
 
 # ---- rules.json ---------------------------------------------------------------------------------

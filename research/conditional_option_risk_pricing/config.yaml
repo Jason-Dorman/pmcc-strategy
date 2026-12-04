@@ -1,0 +1,60 @@
+# CORP's thresholds (SPEC.md §4 to §12, as amended by CR-04 to CR-11). Every number the strategy
+# and the backtest use lives here; the code holds none of its own.
+
+model:  # §4
+  ewma_lambda: 0.94
+  ewma_init_returns: 60
+  lookback_years: 10
+  minimum_years: 5
+  moving_average_sessions: 100
+  shrinkage: 100
+
+trade:  # §5 to §7
+  dte_min: 28
+  dte_max: 35
+  dte_target: 30
+  strike_move_multiple: 0.75
+  min_return_on_risk: 0.05
+  min_expected_profit: 5.0  # dollars per spread
+  fee_per_leg: 1.0  # dollars per contract per leg, at entry only (CR-11)
+  max_new_per_evaluation: 1
+  max_concurrent: 4
+
+instruments:  # §2, §5, CR-04; `pull` is the data pull's (CR-13), not a strategy threshold
+  XSP:
+    spot_ric: ".XSP"  # the index the contracts settle on, a tenth of the S&P 500
+    multiplier: 100
+    width: 5.0
+    base_account: 50000
+    sensitivity_accounts: [10000, 25000]
+    pull: {root: XSP, tenths: false, lower_month: false, strike_step: 1.0, band_pad: 3.0, atm_round: 5.0}
+  SPXW:
+    spot_ric: ".SPX"
+    multiplier: 100
+    width: 50.0
+    base_account: 500000
+    sensitivity_accounts: [100000, 250000]
+    pull: {root: SPXW, tenths: true, lower_month: true, strike_step: 5.0, band_pad: 25.0, atm_round: 25.0}
+
+risk:  # CR-04: per position / aggregate open, as fractions of marked equity
+  conservative: {position: 0.01, aggregate: 0.04}
+  moderate: {position: 0.02, aggregate: 0.08}
+  aggressive: {position: 0.05, aggregate: 0.20}
+selection_risk: conservative  # CR-08: only this one selects the model
+
+periods:  # §9; each runs as its own fresh account, no entry expiring past its end (CR-11)
+  development: ["2018-01-01", "2022-12-31"]
+  validation: ["2023-01-01", "2024-12-31"]
+  final: ["2025-01-01", "2026-12-31"]
+
+stress:  # §11, run on the frozen strategy only
+  cost_multiple: 2.0  # fees and the half-spread paid, both doubled
+  adverse_premium_slippage: 0.05  # the realized credit 5% lower, or debit 5% higher
+  outliers_removed: 5
+
+bootstrap:  # §11, §12
+  draws: 10000
+  seed: 535
+  confidence: 0.95
+
+score_buckets: [0.05, 0.10, 0.15, 0.20, 0.30]  # CR-10's expected-versus-realized table

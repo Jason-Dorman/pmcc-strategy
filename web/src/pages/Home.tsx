@@ -1,9 +1,9 @@
 // The home page, `#/` (UI-SPEC §6 › Home; PO, LD-36, LD-37): a headline over a tile per strategy,
-// the volatility thesis first (PO, TD-28), then the live wheel, on a slowly moving background. Each tile is a kicker, the strategy's
+// the volatility thesis first (PO, TD-28), then the live wheel, the CORP research last, on a slowly moving background. Each tile is a kicker, the strategy's
 // name, one big figure from its own file, a line on what it does, and its pages. A modern break
 // from the terminal look behind it (PO, LD-37): rounded, layered tiles, larger type, no panel
 // chrome. From `thesis.json` (the thesis's tracker), `live.json` (the live wheel, and the wheel backtest's result it carries) and
-// `universe/headline.json` (the PMCC's).
+// `universe/headline.json` (the PMCC's) and `corp.json` (the CORP research's).
 import type { ReactNode } from "react";
 import { useId } from "react";
 import { Link } from "react-router-dom";
@@ -12,14 +12,16 @@ import { pageOf, pagePath, STRATEGIES, type StrategyKey } from "../app/pages";
 import { longDate, shortDate } from "../components/charts/axis";
 import { useIndex } from "../data/IndexContext";
 import type { Loaded } from "../data/state";
-import { useLive, useThesis, useUniverseFile } from "../data/useRun";
+import { useCorp, useLive, useThesis, useUniverseFile } from "../data/useRun";
 import { moneySigned } from "../format/money";
 import { iv, orDash, pct, ratio } from "../format/number";
 import { isStale, volPoints } from "../format/thesis";
 import { timeET } from "../format/time";
+import type { Corp } from "../types/generated/corp";
 import type { Headline } from "../types/generated/headline";
 import type { Live } from "../types/generated/live";
 import type { Thesis } from "../types/generated/thesis";
+import { finalRows, verdictWord } from "./corp/tables";
 import { pickFor } from "./live/sections";
 import { tileStates } from "./thesis/versions";
 
@@ -42,9 +44,11 @@ interface TileProps {
   blurb: string;
   symbol: string | undefined;
   live?: boolean;
+  /** The figure is words, not a number, so it's set a step smaller (as the live tile's is). */
+  sentence?: boolean;
 }
 
-/** The forward test's figure is a sentence, so it's set a step smaller to fit a line. */
+/** A figure in words (the forward test's, a sentence) is set a step smaller to fit a line. */
 function figureClass(sentence: boolean): string {
   return sentence ? "pm-tile-figure pm-tile-words" : "pm-tile-figure";
 }
@@ -60,7 +64,7 @@ function Figure({ sentence, figure, unit }: { sentence: boolean; figure: string;
 
 /** A strategy's tile: its name links to its first page, its pages are the chips below. */
 function Tile({ strategy, kicker, figure, unit, detail, blurb, symbol,
-                live = false }: TileProps) {
+                live = false, sentence }: TileProps) {
   const id = useId();
   const s = STRATEGIES.find((x) => x.key === strategy);
   const pages = (s?.menu ?? []).map(pageOf);
@@ -74,7 +78,7 @@ function Tile({ strategy, kicker, figure, unit, detail, blurb, symbol,
       <h2 id={id} className="pm-tile-name">
         {first ? <Link to={pagePath(first, symbol)}>{s?.label}</Link> : s?.label}
       </h2>
-      <Figure sentence={live} figure={figure} unit={unit} />
+      <Figure sentence={sentence === true} figure={figure} unit={unit} />
       <div className="pm-tile-detail">{detail}</div>
       <p className="pm-tile-blurb">{blurb}</p>
       <ul className="pm-tile-pages" aria-label={`${s?.label ?? strategy} pages`}>
@@ -126,7 +130,7 @@ function weekTrade(live: Live | undefined): { figure: string; detail: string } {
 
 function liveTile(live: Live | undefined, symbol: string | undefined): TileProps {
   return { strategy: "live", kicker: "Forward test · nightly", ...weekTrade(live), symbol,
-           live: true,
+           live: true, sentence: true,
            blurb: `Each week it sells one ${symbol ?? ""} option; the course's order system `
              + "fills it." };
 }
@@ -154,6 +158,31 @@ function pmccTile(headline: Headline | undefined, symbol: string | undefined,
              quant && `quant ${moneySigned(quant.pnl)}`].filter(Boolean).join(" · "),
     blurb: "A deep in-the-money call held as the stock, a short call sold against it each week.",
   };
+}
+
+/** The research span, `2018–2026`, from the first period's start to the last's end. */
+function years(c: Corp): string {
+  const [first] = c.periods;
+  const last = c.periods.at(-1);
+  return first && last ? `${first.start.slice(0, 4)}–${last.end.slice(0, 4)}` : "";
+}
+
+/** The CORP research's tile: the selected strategy's final-test net profit, or the words when
+ * validation selected none; the acceptance categories in short. */
+function corpTile(c: Corp | undefined): TileProps {
+  const base = {
+    strategy: "corp" as const, symbol: undefined,
+    kicker: c ? `Research backtest · ${years(c)}` : "Research backtest",
+    blurb: "Weekly index option spreads, bought or sold when their price differs from a "
+      + "real-world estimate of their payoff.",
+  };
+  if (!c) return { ...base, figure: "—", detail: "" };
+  const [selected] = finalRows(c.comparison, c.selected).filter((r) => r.config === c.selected);
+  const a = c.acceptance;
+  const detail = a ? `${c.selected} final test · edge ${verdictWord(a.economic_edge.passed)} · `
+    + `performance ${verdictWord(a.financial_performance.passed)}` : c.verdict;
+  if (!selected) return { ...base, figure: "No validated strategy", sentence: true, detail };
+  return { ...base, figure: moneySigned(selected.net_profit), detail };
 }
 
 /** Slow drifting light behind the page: decoration only, still when the system asks for less
@@ -184,6 +213,7 @@ export function Home() {
   const live = ready(useLive());
   const thesis = useThesis();
   const headline = ready(useUniverseFile<Headline>("headline"));
+  const corp = ready(useCorp());
   const symbol = index?.symbols[0]?.symbol;
   return (
     <main className="pm-home">
@@ -201,6 +231,7 @@ export function Home() {
         <Tile {...liveTile(live, live?.symbol ?? symbol)} />
         <Tile {...wheelTile(live, symbol)} />
         <Tile {...pmccTile(headline, symbol, index?.window)} />
+        <Tile {...corpTile(corp)} />
       </div>
     </main>
   );

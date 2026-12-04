@@ -57,6 +57,24 @@ thesis-probe:
 thesis *ARGS:
     {{uv}} thesis run {{ARGS}}
 
+# CORP's coverage probe (research, SPEC §2): daily bars for the underlyings from 2008 and sample
+# XSP/SPXW/SPY/QQQ/IWM options from 2018. Platform session if the three LSEG_* variables are set
+# (from the gitignored .env when present, never echoed), else Workspace. Add --plan-only first
+corp-probe *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.conditional_option_risk_pricing.data_acquisition probe {{ARGS}}
+
+# CORP's pull (research, SPEC §2): the underlyings, then XSP's and SPXW's weekly chains a year a file
+# into the gitignored data_cache/corp/, never overwriting. --instrument XSP|SPXW|all, --first/--last
+# YEAR; add --plan-only for the estimate first. Credentials as corp-probe's
+corp-pull *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.conditional_option_risk_pricing.data_acquisition pull {{ARGS}}
+
+# CORP's backtests (research, SPEC §9 to §13), from data_cache/corp/ only: coverage, development and
+# validation, the frozen selection, the final test, robustness and capital sensitivity → research/
+# conditional_option_risk_pricing/results/ (all_trades.csv stays local). --results DIR for a trial
+corp-run *ARGS:
+    {{uv}} python -m research.conditional_option_risk_pricing.report run {{ARGS}}
+
 # Pull a symbol from LSEG into the cache (local; Workspace signed in). Add --plan-only for the estimate
 fetch SYM START END *ARGS:
     {{uv}} pmcc fetch --symbol {{SYM}} --start {{START}} --end {{END}} {{ARGS}}

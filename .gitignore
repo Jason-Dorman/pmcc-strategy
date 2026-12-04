@@ -1,5 +1,9 @@
 # Credentials: never commit, print, or copy (LSEG-DATA-GUIDE §1)
 lseg-data.config.json
+# Local credentials as environment variables (LSEG_APP_KEY, LSEG_USERNAME, LSEG_PASSWORD,
+# FRED_API_KEY), sourced into a command's environment, never read out (LD-05, TD-17)
+.env
+.env.*
 # Local scratch scripts (may hold hard-coded LSEG credentials)
 scripts/
 
@@ -37,3 +41,7 @@ desktop.ini
 
 # A write in progress: replace_file and write_new stage it beside the target (LD-22)
 *.partial
+
+# CORP research: trade-level records carry LSEG quotes; keep them local (CORP SPEC CR-11)
+research/conditional_option_risk_pricing/results/all_trades*.csv
+research/conditional_option_risk_pricing/results/local/

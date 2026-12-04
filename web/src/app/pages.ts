@@ -11,9 +11,10 @@ export type PageKey =
   | "rules"
   | "methodology"
   | "universe"
-  | "data";
+  | "data"
+  | "corp";
 
-export type StrategyKey = "thesis" | "live" | "wheel" | "pmcc";
+export type StrategyKey = "thesis" | "live" | "wheel" | "pmcc" | "corp";
 
 export interface Page {
   key: PageKey;
@@ -34,6 +35,7 @@ export const PAGES: readonly Page[] = [
   { key: "methodology", label: "Methodology", symbol: "optional", strategy: "pmcc" },
   { key: "universe", label: "Universe", symbol: "none", strategy: "pmcc" },
   { key: "data", label: "Data", symbol: "optional", strategy: "pmcc" },
+  { key: "corp", label: "Results", symbol: "none", strategy: "corp" }, // a personal backtest
 ];
 
 export interface Strategy {
@@ -44,13 +46,15 @@ export interface Strategy {
 }
 
 /** The site's strategies, the volatility thesis first (PO, TD-28), then the forward test (PO,
- * LD-36): the header's menus and the home page's cards, in this order. */
+ * LD-36), the CORP research last (a personal backtest, not course work): the header's menus and
+ * the home page's cards, in this order. */
 export const STRATEGIES: readonly Strategy[] = [
   { key: "thesis", label: "Volatility Thesis", menu: ["thesis"] }, // PO, TD-28
   { key: "live", label: "Wheel forward test", menu: ["live"] }, // PO, LD-38
   { key: "wheel", label: "Wheel backtest", menu: ["wheel", "wheel-review"] },
   { key: "pmcc", label: "PMCC backtest",
     menu: ["compare", "baseline", "quant", "rules", "methodology"] },
+  { key: "corp", label: "Option pricing research", menu: ["corp"] },
 ];
 
 export function pageOf(key: PageKey): Page {

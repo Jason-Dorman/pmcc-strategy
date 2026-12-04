@@ -1,7 +1,7 @@
 // A small index, two full runs, NVDA's robustness and fill check, the universe's files,
-// rules.json and NVDA's wheel runs (wheelFixtures.ts), shaped as `pmcc export` writes them,
-// for the page, route and loader tests. Each is typed against the generated schema, so a schema
-// change shows here.
+// rules.json, NVDA's wheel runs (wheelFixtures.ts) and the CORP page (corpFixtures.ts), shaped as
+// `pmcc export` writes them, for the page, route and loader tests. Each is typed against the
+// generated schema, so a schema change shows here.
 import type { FillCheck } from "../types/generated/fill_check";
 import type { Headline } from "../types/generated/headline";
 import type { Index } from "../types/generated/index";
@@ -23,6 +23,7 @@ import type {
   Section,
 } from "../types/generated/run_result";
 import { SCHEMA_VERSION } from "../types/generated/version";
+import { CORP } from "./corpFixtures";
 import { LIVE } from "./liveFixtures";
 import { WHEEL, WHEEL_INDEX, WHEEL_SC050 } from "./wheelFixtures";
 
@@ -42,6 +43,7 @@ export const INDEX: Index = {
               suitability: "universe/suitability.json" },
   live: "live.json",
   thesis: null,
+  corp: "corp.json",
   symbols: [
     {
       symbol: "NVDA",
@@ -550,6 +552,7 @@ export const FILES: Record<string, unknown> = {
   "data/NVDA/wheel.json": WHEEL,
   "data/NVDA/wheel--sc050.json": WHEEL_SC050,
   "data/live.json": LIVE,
+  "data/corp.json": CORP,
 };
 
 /** A fetch over `files`, answering 404 for anything else. */

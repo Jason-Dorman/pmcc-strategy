@@ -19,7 +19,7 @@ No rounded corners, no shadows, no floating cards, no whitespace gaps. Two pages
 | Block | React component | Notes |
 | --- | --- | --- |
 | Command bar | `CommandBar` | **Left:** the wordmark, "Algo Trading Strategies" (display font, amber, uppercase, tracked), a link to the home page. **Right:** the nav, wrapping on a phone. No ident line and no symbol select: every strategy runs on NVDA alone (PO, LD-36) |
-| Nav | `CommandBar`, `NavMenu` | A menu per strategy, in this order (PO, LD-36, TD-28): **Volatility Thesis** (one page, Overview, so a plain link to it); **Wheel forward test** (PO, LD-38; one page, Overview, so a plain link to it); **Wheel backtest** ▾ Wheel, Wheel review; **PMCC backtest** ▾ Compare, Baseline, Quant, Rules, Methodology. Universe and Data are in no menu; their routes still work. A menu is a disclosure: a button showing a list of links under it, closed by a link, Escape, or a click or focus outside. Muted at rest; the current strategy's entry and the current page in its list are amber |
+| Nav | `CommandBar`, `NavMenu` | A menu per strategy, in this order (PO, LD-36, TD-28): **Volatility Thesis** (one page, Overview, so a plain link to it); **Wheel forward test** (PO, LD-38; one page, Overview, so a plain link to it); **Wheel backtest** ▾ Wheel, Wheel review; **PMCC backtest** ▾ Compare, Baseline, Quant, Rules, Methodology; last, **Option pricing research** (the CORP research, a personal backtest; one page, Results, so a plain link to it). Universe and Data are in no menu; their routes still work. A menu is a disclosure: a button showing a list of links under it, closed by a link, Escape, or a click or focus outside. Muted at rest; the current strategy's entry and the current page in its list are amber |
 | Strategy label | `AppShell` | Under the bar on every page but home: the page's strategy and name, `PMCC BACKTEST › QUANT` (mono caps, muted; the page's name in text, the › amber) (PO, LD-36) |
 | Readout strip | `Readouts` | Per KPI: label (muted caps), value (amber mono), and a one-line hint defining the number |
 | Panel grid | `PanelGrid` | 10 columns. Widths: 10 (full), 5 + 5, 6 + 4. A row's widths sum to 10 |
@@ -50,7 +50,7 @@ No rounded corners, no shadows, no floating cards, no whitespace gaps. Two pages
 | `WARN` | `--warn` | skip reasons (words only) |
 | `NAV_LINE` | `--nav-line` | the NAV series |
 | `FIT_LINE` / `IDENTITY_LINE` | `--fit-line` / `--identity-line` | OLS fit / y = x |
-| chart roles | `var()` of a palette colour, named in `tokens.ts`'s `ROLE_TOKENS` | charts name a role, never a colour. The wheel's NAV chart adds `--spot-line` (TEXT), `--strike-line` (MARGIN_IM) and `--basis-line` (IDENTITY_LINE) (WD-32); the live page's volatility adds `--iv-line` (MARK: implied vol, a quoted mark's) and `--rv-line` (NAV_LINE: the stock's realized) (LD-33); the thesis's tracker adds `--vix-line` (MARK), `--forecast-line` (TEXT, always dashed), `--realized-line` (NAV_LINE), `--gap-line` (TEXT_MUTED), `--credit-line` (MARK), `--threshold-line` (MARGIN_IM, a dashed reference), `--eligible-mark` (POSITIVE, a circle), `--filtered-mark` (NEGATIVE, a square) and `--unavailable-mark` (TEXT, a triangle) (TD-28, TD-29) |
+| chart roles | `var()` of a palette colour, named in `tokens.ts`'s `ROLE_TOKENS` | charts name a role, never a colour. The wheel's NAV chart adds `--spot-line` (TEXT), `--strike-line` (MARGIN_IM) and `--basis-line` (IDENTITY_LINE) (WD-32); the live page's volatility adds `--iv-line` (MARK: implied vol, a quoted mark's) and `--rv-line` (NAV_LINE: the stock's realized) (LD-33); the thesis's tracker adds `--vix-line` (MARK), `--forecast-line` (TEXT, always dashed), `--realized-line` (NAV_LINE), `--gap-line` (TEXT_MUTED), `--credit-line` (MARK), `--threshold-line` (MARGIN_IM, a dashed reference), `--eligible-mark` (POSITIVE, a circle), `--filtered-mark` (NEGATIVE, a square) and `--unavailable-mark` (TEXT, a triangle) (TD-28, TD-29); the CORP page's equity and drawdown add `--corp-strategy` (NAV_LINE: the selected strategy), `--corp-b1` (MARK), `--corp-b2` (MARGIN_IM) and `--corp-b3` (TEXT), any other configuration `--gap-line` |
 | derived | `--negative-tint` / `--negative-shade` / `--shares-shade` / `--vol-gap-shade` / `--move-shade` | `NEGATIVE` at 14% (a warning's ground) / 30% (a shaded breach); `NAV_LINE` at 14% (the wheel's bars holding shares, WD-32); `MARK` at 14% (the live page's gap between IV and RV20, LD-33); `TEXT` at 9% (the skew's expected move, neutral, LD-41). The thesis adds `--window-shade` (`TEXT` at 7%: a spike's search window), `--no-credit-shade` (`MARGIN_IM` at 14%: no credit data) and `--unstable-shade` (`NEGATIVE` at 18%: credit unstable) (TD-28) and `--pending-shade` (`NAV_LINE` at 10%: 30-day outcomes pending) (TD-32) |
 | `FONT_DISPLAY` / `FONT_BODY` / `FONT_MONO` | `--font-display` / `--font-body` / `--font-mono` | Space Grotesk / Inter / JetBrains Mono, self-hosted |
 
@@ -100,7 +100,7 @@ A modern break from the terminal look, on this page alone (PO, LD-37): no readou
 
 - **Backdrop:** three large blurred lights in the palette's amber, cyan and violet (`--accent`, `--mark`, `--nav-line`) drifting slowly behind the page, and a faint grid fading out from the top, drifting too. Decoration only: it shows no data. Still when the system asks for reduced motion.
 - **Headline:** an eyebrow (`NVDA · OPTIONS · LSEG DATA`, mono caps), the title "Harvesting the volatility risk premium." in the display font ("volatility risk premium." an amber → cyan → violet gradient), the subtitle "Systematic options strategies" (PO, LD-37), and a pill with a green dot: "Last nightly run …" from the run log's last row (PO, LD-38).
-- **Tiles**, four across (two at ≤ 1100px, one at ≤ 700px), the thesis first, then the forward test (PO, TD-28). Each: a kicker (mono caps: "Forward test · nightly", or "Backtest · Mar 30 – Sep 25"), the strategy's name linking to its first page, one big amber figure, a mono detail line, one sentence on what it does, and its pages as pill links. A tile lifts and its edge turns amber on hover or focus.
+- **Tiles**, four across (two at ≤ 1100px, one at ≤ 700px), the thesis first, then the forward test (PO, TD-28), the CORP research's last (it wraps to a second row at four across). Each: a kicker (mono caps: "Forward test · nightly", or "Backtest · Mar 30 – Sep 25"), the strategy's name linking to its first page, one big amber figure, a mono detail line, one sentence on what it does, and its pages as pill links. A tile lifts and its edge turns amber on hover or focus.
 
 | Tile | Figure | Detail | From |
 | --- | --- | --- | --- |
@@ -108,6 +108,7 @@ A modern break from the terminal look, on this page alone (PO, LD-37): no readou
 | Wheel forward test | this week's trade as a story (PO, LD-38): `Selling a $155 put`, the open order's option as LSEG picked it (LD-35), a step smaller than the other figures so it fits a line; "No trade open" when there's none | `Delta −0.32 · IV 88.2% · expires Nov 20`, the pick's at the close | `live.json` |
 | Wheel backtest | its P&L | its return and Sharpe | `live.json`'s `backtest` |
 | PMCC backtest | the baseline's P&L | the baseline's return, quant's P&L | `universe/headline.json` |
+| Option pricing research (kicker "Research backtest · 2018–2026", the years from its periods) | the selected strategy's final-test net profit; "No validated strategy", set a step smaller, when validation selected none | `S1 final test · edge FAIL · performance FAIL`, each acceptance category's result; the verdict when there's no acceptance test | `corp.json` |
 
 A tile's figure is "—" while its file loads or if it's missing; its links always show.
 
@@ -149,6 +150,28 @@ In order, each a named section, with a contents list that moves focus to one:
 
 A value the file lacks is said to be missing where it would be ("Not in this file", "Not measured yet", "Pending"); never zero, never a failed check. Stale says the data feed is out of date, and nothing about the evidence. Disclosures are native `details`, opened by keyboard.
 
+### CORP — `#/corp`
+
+The CORP research's results ("Conditional Option Risk Pricing", `research/conditional_option_risk_pricing/SPEC.md`): a personal backtest, not course work, and its results only, much less detail than the other pages. The terminal look: readouts, then panels in the order listed. From `corp.json` (`pmcc export` checks `research/conditional_option_risk_pricing/results/corp.json` against `pmcc/export/corp_models.py` and publishes it; the index's `corp` names it). Before the report has run, "The CORP report has not been published yet." A value the file lacks is "—"; dollars are money, rates percents.
+
+**Readouts:** Primary instrument · Selected strategy · Base account · Risk configuration · Generated
+
+| # | Panel | Width | Content |
+| --- | --- | --- | --- |
+| — | Verdict | 10 | the verdict, one line, large, amber, in the display face; the periods' dates under it |
+| 1 | Final test | 10 | `comparison`'s final period: the selected strategy first, then B1 to B3 (no hold): net profit, CAGR, max drawdown, Sharpe, Sortino, profit factor, trades, expectancy, win rate, return on risk |
+| 2 | Economic edge | 5 | CR-09's criteria (criterion, value, target, PASS or FAIL); the category's PASS or FAIL as the panel's note |
+| 3 | Financial performance | 5 | the same, for the second category. Without an acceptance test (no strategy selected), one full-width panel says so instead of 2 and 3 |
+| 4 | Equity | 10 | `equity`: each configuration's marked equity a week, the selected strategy first, over the whole span; month-labelled axis, legend, axis tooltip |
+| 5 | Drawdown | 10 | the same series' drawdown from each one's running peak, zero at the top |
+| 6 | Strategy comparison by period | 10 | every `comparison` row (development, validation, final, full span, with the S&P 500 total-return and T-bill holds), filterable by period |
+| 7 | Annual results | 10 | `annual`, filterable by strategy |
+| 8 | Expected vs realized | 5 | `expected_vs_realized`, by opportunity score bucket (`5% to 10%`, `30%+`) |
+| 9 | By spread type, direction and side | 5 | `groups` |
+| 10 | Robustness | 10 | `robustness`: the stress runs, then capital sensitivity, filterable by test; the bootstrap's line as its caption |
+| 11 | Data coverage | 5 | `coverage`, an instrument a row (the primary marked), a period a column |
+| — | Notes | 5 | `notes`, a bulleted list |
+
 ## 7. Routes
 
 Hash routing (GitHub Pages has no SPA fallback); the URL is the state. The PMCC's routes are in the archived spec; the wheel adds two (PO, WD-22). `#/` is the home page (PO, LD-36); it used to open the PMCC's Compare page:
@@ -171,6 +194,12 @@ The thesis adds one, first in the nav (PO, TD-28):
 | Route | Page |
 | --- | --- |
 | `#/thesis` | Thesis |
+
+The CORP research adds one, last in the nav:
+
+| Route | Page |
+| --- | --- |
+| `#/corp` | CORP (its page named Results) |
 
 ## 8. States
 

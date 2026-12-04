@@ -1,0 +1,6 @@
+{
+  "selected": "S1",
+  "instrument": "SPXW",
+  "rule": "CR-08: highest validation Sharpe among S1-S3 with positive net profit",
+  "frozen_on": "2026-12-04"
+}

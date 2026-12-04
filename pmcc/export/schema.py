@@ -15,6 +15,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from pmcc.export.analytics_models import SYMBOL_FILES, UNIVERSE_FILES
+from pmcc.export.corp_models import Corp
 from pmcc.export.live_models import Live
 from pmcc.export.models import RunResult
 from pmcc.export.site_models import Index, Rules
@@ -29,6 +30,7 @@ SCHEMAS: Mapping[str, type[BaseModel]] = {
     "wheel_result": WheelResult,
     "live": Live,
     "thesis": Thesis,
+    "corp": Corp,
     **SYMBOL_FILES,
     **UNIVERSE_FILES,
 }
