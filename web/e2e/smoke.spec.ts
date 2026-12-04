@@ -22,7 +22,6 @@ const ROUTES = [
   `methodology/${SYMBOL}`,
   "universe",
   `data/${SYMBOL}`,
-  "corp",
 ];
 const WIDTHS = [390, 1100, 1366, 1600];
 const HEIGHT = 1000;
@@ -442,17 +441,4 @@ test("every disclosure on the thesis page opens by keyboard without widening the
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-});
-
-test("the CORP page shows the verdict, the final test and both charts", async ({ page }) => {
-  await page.goto("./#/corp");
-  await settled(page);
-  await expect(page.locator(".pm-verdict")).not.toBeEmpty();
-  const rows = page.getByRole("table", { name: "Final test", exact: true })
-    .locator("tbody tr:not(.pm-spacer)");
-  expect(await rows.count()).toBeGreaterThanOrEqual(3);
-  for (const name of ["Equity", "Drawdown"]) {
-    const chart = page.getByRole("region", { name, exact: true }).getByRole("figure");
-    await expect(chart.locator("svg path").first()).toBeAttached();
-  }
 });

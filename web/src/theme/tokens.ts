@@ -59,12 +59,6 @@ export const ROLE_TOKENS = {
   "eligible-mark": "positive",
   "filtered-mark": "negative",
   "unavailable-mark": "text",
-  // the CORP research page's equity and drawdown: the selected strategy violet, as a NAV is;
-  // its benchmarks B1 to B3 cyan, blue and off-white
-  "corp-strategy": "nav-line",
-  "corp-b1": "mark",
-  "corp-b2": "margin-im",
-  "corp-b3": "text",
 } as const satisfies Record<string, ColorToken>;
 
 export type RoleToken = keyof typeof ROLE_TOKENS;

@@ -133,7 +133,7 @@
 /* ---- the tiles ---- */
 .pm-tiles {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)); /* four across; the CORP research wraps below */
+  grid-template-columns: repeat(4, minmax(0, 1fr)); /* one each: the thesis and three more */
   gap: 20px;
 }
 .pm-tile {

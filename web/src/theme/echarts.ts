@@ -48,7 +48,6 @@ const PALETTE_TOKENS = [
   "strategy-quant", "strategy-baseline", "available-funds", "spot-line", "strike-line",
   "basis-line", "iv-line", "rv-line", "vix-line", "forecast-line", "realized-line", "gap-line",
   "credit-line", "threshold-line", "eligible-mark", "filtered-mark", "unavailable-mark",
-  "corp-strategy", "corp-b1", "corp-b2", "corp-b3",
   "negative-shade", "shares-shade", "vol-gap-shade", "move-shade", "window-shade",
   "no-credit-shade", "unstable-shade", "pending-shade",
 ] as const satisfies readonly (keyof Palette)[];

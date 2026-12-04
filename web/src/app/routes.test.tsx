@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IndexProvider } from "../data/IndexContext";
 import { clearRunCache } from "../data/loader";
 import { Data } from "../pages/Data";
-import { CORP } from "../test/corpFixtures";
 import { fakeFetch, FILES, INDEX } from "../test/fixtures";
 import { AppRoutes } from "./routes";
 
@@ -51,7 +50,6 @@ const ROUTES: [string, string][] = [
   ["/universe", "Symbol suitability"],
   ["/data", "Data connection required"],
   ["/data/NVDA", "Data connection required"],
-  ["/corp", "Final test"],
 ];
 
 describe("routes", () => {
@@ -68,7 +66,7 @@ describe("routes", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toBeDefined();
     const tiles = screen.getAllByRole("region").map((r) => r.querySelector("h2")?.textContent);
     expect(tiles).toEqual(["Volatility Thesis", "Wheel forward test", "Wheel backtest",
-                           "PMCC backtest", "Option pricing research"]);
+                           "PMCC backtest"]);
     expect(document.querySelector(".pm-crumb")).toBeNull();
     const chips = (name: string) => within(screen.getByRole("list", { name: `${name} pages` }))
       .getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]);
@@ -80,7 +78,6 @@ describe("routes", () => {
       ["Compare →", "/compare/NVDA"], ["Baseline →", "/baseline/NVDA"],
       ["Quant →", "/quant/NVDA"], ["Rules →", "/rules"],
       ["Methodology →", "/methodology/NVDA"]]);
-    expect(chips("Option pricing research")).toEqual([["Results →", "/corp"]]);
     const name = within(screen.getByRole("region", { name: "PMCC backtest" }))
       .getByRole("heading", { level: 2 });
     expect(within(name).getByRole("link").getAttribute("href")).toBe("/compare/NVDA");
@@ -100,20 +97,6 @@ describe("routes", () => {
     const pmcc = screen.getByRole("region", { name: "PMCC backtest" });
     expect(await within(pmcc).findByText("+$3,672.50")).toBeDefined();
     expect(pmcc.textContent).toContain("24.5% baseline · quant +$3,303.50");
-    const corp = screen.getByRole("region", { name: "Option pricing research" });
-    expect(await within(corp).findByText("−$62,792.00")).toBeDefined();
-    expect(corp.textContent).toContain("Research backtest · 2018–2026");
-    expect(corp.textContent).toContain("S1 final test · edge FAIL · performance PASS");
-  });
-
-  it("says so on the CORP tile when validation selected no strategy", async () => {
-    const none = { ...CORP, selected: "NO VALIDATED STRATEGY", acceptance: null,
-                   verdict: "No validated strategy" };
-    vi.stubGlobal("fetch", vi.fn(fakeFetch({ ...FILES, "data/corp.json": none })));
-    renderAt("/");
-    const corp = await screen.findByRole("region", { name: "Option pricing research" });
-    expect(await within(corp).findByText("No validated strategy",
-                                         { selector: ".pm-tile-figure" })).toBeDefined();
   });
 
   it("says so on the live tile when there's no open order", async () => {
@@ -261,14 +244,11 @@ describe("the strategy menus (PO, LD-36)", () => {
     return screen.getByRole("navigation", { name: "Strategies" });
   }
 
-  it("list the strategies, the thesis first, then the live wheel, the CORP research last, each a "
-     + "link for its one page (TD-28)", async () => {
+  it("list the strategies, the thesis first, then the live wheel, each a link for its one page "
+     + "(TD-28)", async () => {
     const nav = await bar();
     expect([...nav.children].map((c) => c.textContent)).toEqual(
-      ["Volatility Thesis", "Wheel forward test", "Wheel backtest▾", "PMCC backtest▾",
-       "Option pricing research"]);
-    expect(within(nav).getByRole("link", { name: "Option pricing research" })
-      .getAttribute("href")).toBe("/corp");
+      ["Volatility Thesis", "Wheel forward test", "Wheel backtest▾", "PMCC backtest▾"]);
     expect(within(nav).getByRole("link", { name: "Wheel forward test" }).getAttribute("href"))
       .toBe("/live/NVDA");
     expect(within(nav).getByRole("link", { name: "Volatility Thesis" }).getAttribute("href"))
@@ -281,8 +261,7 @@ describe("the strategy menus (PO, LD-36)", () => {
     for (const button of within(nav).getAllByRole("button")) fireEvent.click(button);
     const labels = within(nav).getAllByRole("link").map((a) => a.textContent);
     expect(labels).toEqual(["Volatility Thesis", "Wheel forward test", "Wheel", "Wheel review",
-                            "Compare", "Baseline", "Quant", "Rules", "Methodology",
-                            "Option pricing research"]);
+                            "Compare", "Baseline", "Quant", "Rules", "Methodology"]);
     expect(screen.queryByRole("combobox", { name: "Symbol" })).toBeNull();
     expect(screen.queryByText(/hourly ·/)).toBeNull();
   });

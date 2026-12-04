@@ -3,7 +3,6 @@ import { Route, Routes } from "react-router-dom";
 
 import { Empty } from "../components/Note";
 import { Comparison } from "../pages/Comparison";
-import { Corp } from "../pages/Corp";
 import { Data } from "../pages/Data";
 import { Home } from "../pages/Home";
 import { Live } from "../pages/Live";
@@ -33,7 +32,6 @@ export function AppRoutes() {
         <Route path="methodology/:symbol?" element={<Methodology />} />
         <Route path="universe" element={<Universe />} />
         <Route path="data/:symbol?" element={<Data />} />
-        <Route path="corp" element={<Corp />} />
         <Route path="*" element={<Empty>No such page.</Empty>} />
       </Route>
     </Routes>

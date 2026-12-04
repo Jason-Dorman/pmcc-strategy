@@ -4,7 +4,6 @@
 // "missing", never an error.
 import { useEffect, useState } from "react";
 
-import type { Corp } from "../types/generated/corp";
 import type { Index, IndexRun, IndexWheelRun } from "../types/generated/index";
 import type { Live } from "../types/generated/live";
 import type { Rules } from "../types/generated/rules";
@@ -104,9 +103,4 @@ export function useLive(): Loaded<Live> {
 export function useThesis(): Loaded<Thesis> {
   return useLoaded((index) => index.thesis ?? undefined, "the volatility thesis",
                    loadFile<Thesis>);
-}
-
-/** `corp.json`, the CORP research's results page (a personal backtest), once its report has run. */
-export function useCorp(): Loaded<Corp> {
-  return useLoaded((index) => index.corp ?? undefined, "the CORP research", loadFile<Corp>);
 }

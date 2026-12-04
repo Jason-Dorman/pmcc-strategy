@@ -6,7 +6,8 @@ it in the **Decisions** section at the end, which each change cites as `CR-nn`. 
 and decisions (`TD`, `LD`, `WD`, `DEC`) decide nothing here.
 
 **Scope:** use the repository strictly as a data acquisition and backtesting environment. No
-dashboard, signal engine or production infrastructure. The site gets one simple results page.
+dashboard, signal engine or production infrastructure. The site's results page was built and then
+removed after the result (PO, CR-19); the results live in `results/`.
 The deliverable is the financial results, not another implementation proposal: if the strategy
 works, there is evidence to build it; if not, it is rejected.
 
@@ -355,6 +356,7 @@ Economic edge and financial performance, reported independently (§12 as amended
 - **Charts:** matplotlib, in a research-only dependency group, for §13's PNGs.
 - **Page:** one route linked in the site's nav: the verdict, the strategy comparison and annual
   tables, equity and drawdown charts, coverage and the stress tests. No dashboard polish.
+  **Superseded by CR-19:** the page was removed.
 - **SPY, QQQ, IWM:** last, as §11's "alternative instruments", after the XSP/SPXW results.
 - **Process:** this file holds the research's decisions; no BUILD-PLAN items; CLAUDE.md and the
   README get command rows only.
@@ -433,6 +435,14 @@ for an account whose cash earns T-bills. T-bills are reported beside them as the
   Calmar now read n/a (a near-riskless series' ratio is meaningless), and a drawdown of zero prints
   0.0%, not −0.0%. No rule, threshold, selection or trade changed; the re-run reproduced the
   frozen selection (the guard refuses a different one).
+
+### CR-19 · The results page is removed · SETTLED (PO, 2026-12-04)
+
+The strategy failed its final test, and the PO doesn't want it on the site permanently. The
+`#/corp` page, its home tile and nav entry, its colour roles, `pmcc export`'s `corp.json` (its
+model, index field and schema) and their docs and tests are removed, back to their state before
+commit 73fab08. `report.py` no longer writes `corp.json`. The research code, `results/` and this
+spec stay as the record of the result.
 
 ### CR-12 · Priority · SETTLED (PO, 2026-12-04)
 

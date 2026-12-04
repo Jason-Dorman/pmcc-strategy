@@ -257,9 +257,6 @@ def write_results(lab: Lab, out: dict[str, Any], results: Path = RESULTS) -> Non
 
     charts.equity_and_drawdown(span, lab.underlying, results)
     _write_json(results / "results.json", public(out))
-    from research.conditional_option_risk_pricing import page
-
-    _write_json(results / "corp.json", page.build(out, span, annual, lab.settings))
 
 
 def annual_rows(
@@ -292,7 +289,7 @@ def daily_rows(span: dict[str, bt.RunResult]) -> list[dict[str, Any]]:
 
 
 def public(out: dict[str, Any]) -> dict[str, Any]:
-    """The aggregate results the site's page reads: no quotes, no contracts (CR-11)."""
+    """The aggregate results, machine-readable: no quotes, no contracts (CR-11)."""
     keep = ("primary", "coverage", "coverage_shares", "selection", "development", "validation",
             "final", "stress", "bootstrap", "acceptance", "capital", "span", "holds")  # fmt: skip
     return {k: out[k] for k in keep if k in out}

@@ -138,11 +138,6 @@ const DEC_04: Record<string, ColorToken> = {
   "eligible-mark": "positive",
   "filtered-mark": "negative",
   "unavailable-mark": "text",
-  // the CORP research page's equity and drawdown
-  "corp-strategy": "nav-line",
-  "corp-b1": "mark",
-  "corp-b2": "margin-im",
-  "corp-b3": "text",
 };
 
 describe("chart roles (DEC-04)", () => {

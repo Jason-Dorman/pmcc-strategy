@@ -57,10 +57,6 @@
   --eligible-mark: var(--positive); /* there: an eligible candidate, a circle */
   --filtered-mark: var(--negative); /* there: a filtered-out candidate, a square */
   --unavailable-mark: var(--text); /* there: a candidate without credit data, a triangle */
-  --corp-strategy: var(--nav-line); /* the CORP page's equity: the selected strategy */
-  --corp-b1: var(--mark); /* there: B1, the bull put credit benchmark */
-  --corp-b2: var(--margin-im); /* there: B2, the bear call credit benchmark */
-  --corp-b3: var(--text); /* there: B3, the iron condor benchmark */
 
   /* derived */
   --negative-tint: color-mix(in srgb, var(--negative) 14%, transparent); /* warning ground */
