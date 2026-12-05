@@ -1,78 +1,54 @@
 {
-  "session": "2026-12-03",
-  "expiry": "2026-12-04",
-  "close": "150.49",
-  "pick": "145.00",
+  "session": "2026-12-04",
+  "expiry": "2026-12-11",
+  "close": "138.62",
+  "pick": "130.00",
   "straddle": {
-    "strike": "150.00",
-    "price": "5.285"
+    "strike": "140.00",
+    "price": "11.975"
   },
   "points": [
     {
+      "strike": "125.00",
+      "right": "put",
+      "iv": 0.863117,
+      "delta": -0.175691
+    },
+    {
+      "strike": "130.00",
+      "right": "put",
+      "iv": 0.820125,
+      "delta": -0.264568
+    },
+    {
       "strike": "135.00",
       "right": "put",
-      "iv": 1.049019,
-      "delta": -0.02233
+      "iv": 0.788697,
+      "delta": -0.380401
     },
     {
       "strike": "140.00",
-      "right": "put",
-      "iv": 0.921587,
-      "delta": -0.063701
+      "right": "call",
+      "iv": 0.785001,
+      "delta": 0.488358
     },
     {
       "strike": "145.00",
-      "right": "put",
-      "iv": 0.853033,
-      "delta": -0.195645
+      "right": "call",
+      "iv": 0.769121,
+      "delta": 0.358874
     },
     {
       "strike": "150.00",
-      "right": "put",
-      "iv": 0.821145,
-      "delta": -0.460129
+      "right": "call",
+      "iv": 0.769647,
+      "delta": 0.248498
     },
     {
       "strike": "152.50",
       "right": "call",
-      "iv": 0.856901,
-      "delta": 0.393286
-    },
-    {
-      "strike": "155.00",
-      "right": "call",
-      "iv": 0.85143,
-      "delta": 0.261849
-    },
-    {
-      "strike": "157.50",
-      "right": "call",
-      "iv": 0.879121,
-      "delta": 0.167557
-    },
-    {
-      "strike": "160.00",
-      "right": "call",
-      "iv": 0.907873,
-      "delta": 0.103248
-    },
-    {
-      "strike": "162.50",
-      "right": "call",
-      "iv": 0.95796,
-      "delta": 0.066308
-    },
-    {
-      "strike": "165.00",
-      "right": "call",
-      "iv": 1.005247,
-      "delta": 0.042638
-    },
-    {
-      "strike": "167.50",
-      "right": "call",
-      "iv": 1.068594,
-      "delta": 0.029749
+      "iv": 0.770567,
+      "delta": 0.202371
     }
   ]
 }
