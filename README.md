@@ -98,6 +98,9 @@ uv run pmcc export --out web/public/data/                               # result
 uv run pmcc export --schema-only --out web/public/data/                 # just the JSON Schema, which the site's types come from
 just corp-probe                                                         # CORP research (personal; research/conditional_option_risk_pricing/SPEC.md): LSEG's daily coverage for its underlyings and options → data_cache/probes/corp_probe_*.json
 just corp-pull --plan-only                                              # CORP's pull estimate; drop --plan-only to pull the underlyings and XSP's and SPXW's weekly chains a year a file into the gitignored data_cache/corp/ (LSEG credentials from .env, or Workspace)
+just ord-pull --plan-only                                               # ORD research (personal; research/option_return_discovery/SPEC.md): the option panels' pull estimate; drop --plan-only to pull into the gitignored data_cache/ord/
+just ord report                                                         # ORD's ledger, selection and final test → research/option_return_discovery/results/REPORT.md (verdict: NO VALIDATED STRATEGY FOUND)
+just ftg-probe --plan-only                                              # FTG-01 data-availability probe (research only; research/ftg_data_probe/FEASIBILITY.md): drop --plan-only to ask LSEG → data_cache/probes/ftg_*.json
 just corp-run                                                           # CORP's backtests from the cache only: coverage, development and validation, the frozen selection, the final test, robustness → research/conditional_option_risk_pricing/results/
 just web-dev                                                            # export, then the site on Vite's dev server
 just web-build                                                          # export, then the static site in web/dist and the dist guard

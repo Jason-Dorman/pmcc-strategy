@@ -75,6 +75,29 @@ corp-pull *ARGS:
 corp-run *ARGS:
     {{uv}} python -m research.conditional_option_risk_pricing.report run {{ARGS}}
 
+# ORD's coverage probe (research, research/option_return_discovery/SPEC.md ORD-01, ORD-02): which
+# expired option RICs answer, by family. Credentials as corp-probe's
+ord-probe *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.option_return_discovery.probe {{ARGS}}
+
+# ORD's pull (ORD-01): the underlyings, dividends and earnings dates, then the option panels
+# (--family spx|etf|stocks|events|eventwings|all, --first/--last YEAR) a year a file into the
+# gitignored data_cache/ord/, never overwriting. Add --plan-only for the estimate first
+ord-pull *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.option_return_discovery.cli pull {{ARGS}}
+
+# FTG-01's data-availability probe (research/ftg_data_probe/, research only): supply-chain fields,
+# point-in-time estimates, earnings dates and times, releases and transcripts, prices and option
+# quotes for ten tech names → data_cache/probes/ftg_*.json. --part to run some; --plan-only first.
+# Credentials as corp-probe's
+ftg-probe *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.ftg_data_probe.probe {{ARGS}}
+
+# ORD's research from the cache only (no LSEG): discovery, friction, dev IDS, validate IDS, ledger,
+# select, final, report → research/option_return_discovery/results/
+ord *ARGS:
+    {{uv}} python -m research.option_return_discovery.cli {{ARGS}}
+
 # Pull a symbol from LSEG into the cache (local; Workspace signed in). Add --plan-only for the estimate
 fetch SYM START END *ARGS:
     {{uv}} pmcc fetch --symbol {{SYM}} --start {{START}} --end {{END}} {{ARGS}}

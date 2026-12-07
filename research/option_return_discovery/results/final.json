@@ -1,0 +1,961 @@
+{
+  "run_at": "2026-12-04T23:24:24+00:00",
+  "finalists": [
+    {
+      "id": "C08",
+      "multiple": 1.0,
+      "base": {
+        "start": "2025-01-02",
+        "end": "2026-12-03",
+        "net": 5676.6,
+        "cagr": 0.011784,
+        "max_dd": 0.007159,
+        "sharpe": 0.707654,
+        "sortino": 0.165968,
+        "trades": 1,
+        "expectancy": 5676.6,
+        "win_rate": 1.0,
+        "profit_factor": null,
+        "without_best": null,
+        "ror_mean": 0.370371,
+        "mean_risk": 15326.8,
+        "skipped_capital": 42,
+        "unfilled": 0,
+        "boot_p": 0.1254,
+        "ann_mean_lo": 0.0,
+        "ann_mean_hi": 0.035989,
+        "skew": 11.324473,
+        "kurt": 219.779222,
+        "n_days": 482,
+        "annual": {
+          "2025": 0.022706,
+          "2026": 0.0
+        },
+        "best_trade": 5676.6,
+        "worst_trade": 5676.6
+      },
+      "scaled": {
+        "start": "2025-01-02",
+        "end": "2026-12-03",
+        "net": 5676.6,
+        "cagr": 0.011784,
+        "max_dd": 0.007159,
+        "sharpe": 0.707654,
+        "sortino": 0.165968,
+        "trades": 1,
+        "expectancy": 5676.6,
+        "win_rate": 1.0,
+        "profit_factor": null,
+        "without_best": null,
+        "ror_mean": 0.370371,
+        "mean_risk": 15326.8,
+        "skipped_capital": 42,
+        "unfilled": 0,
+        "boot_p": 0.1254,
+        "ann_mean_lo": 0.0,
+        "ann_mean_hi": 0.035989,
+        "skew": 11.324473,
+        "kurt": 219.779222,
+        "n_days": 482,
+        "annual": {
+          "2025": 0.022706,
+          "2026": 0.0
+        },
+        "best_trade": 5676.6,
+        "worst_trade": 5676.6
+      },
+      "stress": {
+        "doubled costs": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 5313.2,
+          "cagr": 0.011034,
+          "max_dd": 0.007169,
+          "sharpe": 0.656142,
+          "sortino": 0.147964,
+          "trades": 1,
+          "expectancy": 5313.2,
+          "win_rate": 1.0,
+          "profit_factor": null,
+          "without_best": null,
+          "ror_mean": 0.338558,
+          "mean_risk": 15693.6,
+          "skipped_capital": 42,
+          "unfilled": 0,
+          "boot_p": 0.1259,
+          "ann_mean_lo": 0.0,
+          "ann_mean_hi": 0.03381,
+          "skew": 10.905436,
+          "kurt": 211.965947,
+          "n_days": 482,
+          "annual": {
+            "2025": 0.021253,
+            "2026": 0.0
+          },
+          "best_trade": 5313.2,
+          "worst_trade": 5313.2
+        },
+        "optimistic fills": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 5855.6,
+          "cagr": 0.012154,
+          "max_dd": 0.007154,
+          "sharpe": 0.732424,
+          "sortino": 0.174322,
+          "trades": 1,
+          "expectancy": 5855.6,
+          "win_rate": 1.0,
+          "profit_factor": null,
+          "without_best": null,
+          "ror_mean": 0.386564,
+          "mean_risk": 15147.8,
+          "skipped_capital": 42,
+          "unfilled": 0,
+          "boot_p": 0.1258,
+          "ann_mean_lo": 0.0,
+          "ann_mean_hi": 0.036949,
+          "skew": 11.463343,
+          "kurt": 222.676268,
+          "n_days": 482,
+          "annual": {
+            "2025": 0.023422,
+            "2026": 0.0
+          },
+          "best_trade": 5855.6,
+          "worst_trade": 5855.6
+        },
+        "two-session delay": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 0.0,
+          "cagr": 0.0,
+          "max_dd": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "trades": 0,
+          "expectancy": null,
+          "win_rate": null,
+          "profit_factor": null,
+          "without_best": null,
+          "ror_mean": null,
+          "mean_risk": 0.0,
+          "skipped_capital": 43,
+          "unfilled": 0,
+          "boot_p": 1.0,
+          "ann_mean_lo": 0.0,
+          "ann_mean_hi": 0.0,
+          "skew": null,
+          "kurt": null,
+          "n_days": 482,
+          "annual": {
+            "2025": 0.0,
+            "2026": 0.0
+          },
+          "best_trade": null,
+          "worst_trade": null
+        }
+      },
+      "capital": {
+        "50,000": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 0.0,
+          "cagr": 0.0,
+          "max_dd": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "trades": 0,
+          "expectancy": null,
+          "win_rate": null,
+          "profit_factor": null,
+          "without_best": null,
+          "ror_mean": null,
+          "mean_risk": 0.0,
+          "skipped_capital": 43,
+          "unfilled": 0,
+          "boot_p": 1.0,
+          "ann_mean_lo": 0.0,
+          "ann_mean_hi": 0.0,
+          "skew": null,
+          "kurt": null,
+          "n_days": 482,
+          "annual": {
+            "2025": 0.0,
+            "2026": 0.0
+          },
+          "best_trade": null,
+          "worst_trade": null
+        },
+        "100,000": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 0.0,
+          "cagr": 0.0,
+          "max_dd": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "trades": 0,
+          "expectancy": null,
+          "win_rate": null,
+          "profit_factor": null,
+          "without_best": null,
+          "ror_mean": null,
+          "mean_risk": 0.0,
+          "skipped_capital": 43,
+          "unfilled": 0,
+          "boot_p": 1.0,
+          "ann_mean_lo": 0.0,
+          "ann_mean_hi": 0.0,
+          "skew": null,
+          "kurt": null,
+          "n_days": 482,
+          "annual": {
+            "2025": 0.0,
+            "2026": 0.0
+          },
+          "best_trade": null,
+          "worst_trade": null
+        },
+        "1,000,000": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": -70434.4,
+          "cagr": -0.037393,
+          "max_dd": 0.189942,
+          "sharpe": -0.118879,
+          "sortino": -0.08161,
+          "trades": 43,
+          "expectancy": -1638.009302,
+          "win_rate": 0.813953,
+          "profit_factor": 0.753352,
+          "without_best": -131300.2,
+          "ror_mean": -0.017476,
+          "mean_risk": 49567.646512,
+          "skipped_capital": 0,
+          "unfilled": 0,
+          "boot_p": 0.6129,
+          "ann_mean_lo": -0.205824,
+          "ann_mean_hi": 0.138947,
+          "skew": -0.931206,
+          "kurt": 23.738846,
+          "n_days": 482,
+          "annual": {
+            "2025": -0.013563,
+            "2026": -0.057653
+          },
+          "best_trade": 17029.8,
+          "worst_trade": -57028.2
+        }
+      },
+      "benchmark": {
+        "id": "C09",
+        "start": "2025-01-02",
+        "end": "2026-12-03",
+        "net": 16476.4,
+        "cagr": 0.033864,
+        "max_dd": 0.025743,
+        "sharpe": 1.134748,
+        "sortino": 0.282492,
+        "trades": 4,
+        "expectancy": 4119.1,
+        "win_rate": 1.0,
+        "profit_factor": null,
+        "without_best": null,
+        "ror_mean": 0.24608,
+        "mean_risk": 17009.3,
+        "skipped_capital": 96,
+        "unfilled": 0,
+        "boot_p": 0.115,
+        "ann_mean_lo": 0.0,
+        "ann_mean_hi": 0.09497,
+        "skew": 2.818878,
+        "kurt": 65.562237,
+        "n_days": 482,
+        "annual": {
+          "2025": 0.065906,
+          "2026": 0.0
+        },
+        "best_trade": 5676.6,
+        "worst_trade": 3036.6
+      },
+      "expectancy_ci": [
+        NaN,
+        NaN
+      ],
+      "acceptance": {
+        "closed trades": {
+          "value": 1,
+          "target": ">= 50",
+          "pass": false
+        },
+        "net expectancy": {
+          "value": 5676.6,
+          "target": "> 0",
+          "pass": true
+        },
+        "profit factor": {
+          "value": null,
+          "target": ">= 1.25",
+          "pass": false
+        },
+        "net at doubled costs": {
+          "value": 5313.2,
+          "target": "> 0",
+          "pass": true
+        },
+        "net without best trades": {
+          "value": null,
+          "target": "> 0",
+          "pass": false
+        },
+        "bootstrap p (mean daily return)": {
+          "value": 0.1254,
+          "target": "<= 0.0167",
+          "pass": false
+        },
+        "Sharpe": {
+          "value": 0.707654,
+          "target": ">= 1.0",
+          "pass": false
+        },
+        "max drawdown": {
+          "value": 0.007159,
+          "target": "<= 15%",
+          "pass": true
+        },
+        "CAGR": {
+          "value": 0.011784,
+          "target": ">= 15%",
+          "pass": false
+        },
+        "beats unconditional structure": {
+          "value": {
+            "sharpe": 1.134748,
+            "net": 16476.4
+          },
+          "target": "Sharpe and net above",
+          "pass": false
+        }
+      },
+      "validated": false
+    },
+    {
+      "id": "C18",
+      "multiple": 1.0,
+      "base": {
+        "start": "2025-01-02",
+        "end": "2026-12-03",
+        "net": 5971.6,
+        "cagr": 0.012393,
+        "max_dd": 0.027987,
+        "sharpe": 0.49638,
+        "sortino": 0.351741,
+        "trades": 19,
+        "expectancy": 314.294737,
+        "win_rate": 0.473684,
+        "profit_factor": 1.523825,
+        "without_best": -8730.0,
+        "ror_mean": 0.026513,
+        "mean_risk": 2956.042105,
+        "skipped_capital": 151,
+        "unfilled": 0,
+        "boot_p": 0.2229,
+        "ann_mean_lo": -0.017773,
+        "ann_mean_hi": 0.046491,
+        "skew": 3.083477,
+        "kurt": 46.193118,
+        "n_days": 482,
+        "annual": {
+          "2025": -0.005878,
+          "2026": 0.02994
+        },
+        "best_trade": 5676.6,
+        "worst_trade": -1854.0
+      },
+      "scaled": {
+        "start": "2025-01-02",
+        "end": "2026-12-03",
+        "net": 5971.6,
+        "cagr": 0.012393,
+        "max_dd": 0.027987,
+        "sharpe": 0.49638,
+        "sortino": 0.351741,
+        "trades": 19,
+        "expectancy": 314.294737,
+        "win_rate": 0.473684,
+        "profit_factor": 1.523825,
+        "without_best": -8730.0,
+        "ror_mean": 0.026513,
+        "mean_risk": 2956.042105,
+        "skipped_capital": 151,
+        "unfilled": 0,
+        "boot_p": 0.2229,
+        "ann_mean_lo": -0.017773,
+        "ann_mean_hi": 0.046491,
+        "skew": 3.083477,
+        "kurt": 46.193118,
+        "n_days": 482,
+        "annual": {
+          "2025": -0.005878,
+          "2026": 0.02994
+        },
+        "best_trade": 5676.6,
+        "worst_trade": -1854.0
+      },
+      "stress": {
+        "doubled costs": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 4450.2,
+          "cagr": 0.009249,
+          "max_dd": 0.02648,
+          "sharpe": 0.382754,
+          "sortino": 0.247358,
+          "trades": 18,
+          "expectancy": 247.233333,
+          "win_rate": 0.5,
+          "profit_factor": 1.425734,
+          "without_best": -9001.0,
+          "ror_mean": -0.001693,
+          "mean_risk": 2876.7,
+          "skipped_capital": 152,
+          "unfilled": 0,
+          "boot_p": 0.2649,
+          "ann_mean_lo": -0.019273,
+          "ann_mean_hi": 0.041348,
+          "skew": 3.322285,
+          "kurt": 49.914214,
+          "n_days": 482,
+          "annual": {
+            "2025": -0.005751,
+            "2026": 0.023688
+          },
+          "best_trade": 5313.2,
+          "worst_trade": -1741.0
+        },
+        "optimistic fills": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 7377.6,
+          "cagr": 0.015291,
+          "max_dd": 0.025584,
+          "sharpe": 0.612875,
+          "sortino": 0.430818,
+          "trades": 19,
+          "expectancy": 388.294737,
+          "win_rate": 0.473684,
+          "profit_factor": 1.680716,
+          "without_best": -7856.0,
+          "ror_mean": 0.058304,
+          "mean_risk": 2921.147368,
+          "skipped_capital": 151,
+          "unfilled": 0,
+          "boot_p": 0.181,
+          "ann_mean_lo": -0.01478,
+          "ann_mean_hi": 0.049778,
+          "skew": 3.141742,
+          "kurt": 47.232929,
+          "n_days": 482,
+          "annual": {
+            "2025": -0.002722,
+            "2026": 0.03232
+          },
+          "best_trade": 5855.6,
+          "worst_trade": -1779.0
+        },
+        "two-session delay": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": -1679.4,
+          "cagr": -0.003511,
+          "max_dd": 0.060953,
+          "sharpe": -0.109236,
+          "sortino": -0.062766,
+          "trades": 18,
+          "expectancy": -93.3,
+          "win_rate": 0.444444,
+          "profit_factor": 0.878122,
+          "without_best": -11884.4,
+          "ror_mean": 0.019335,
+          "mean_risk": 2326.711111,
+          "skipped_capital": 152,
+          "unfilled": 0,
+          "boot_p": 0.577,
+          "ann_mean_lo": -0.041588,
+          "ann_mean_hi": 0.030828,
+          "skew": -1.717686,
+          "kurt": 26.695148,
+          "n_days": 482,
+          "annual": {
+            "2025": -0.042486,
+            "2026": 0.037355
+          },
+          "best_trade": 4084.0,
+          "worst_trade": -4339.4
+        }
+      },
+      "capital": {
+        "50,000": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": -102.0,
+          "cagr": -0.001065,
+          "max_dd": 0.00936,
+          "sharpe": -0.126236,
+          "sortino": -0.030897,
+          "trades": 3,
+          "expectancy": -34.0,
+          "win_rate": 0.333333,
+          "profit_factor": 0.701754,
+          "without_best": null,
+          "ror_mean": -0.052751,
+          "mean_risk": 431.333333,
+          "skipped_capital": 167,
+          "unfilled": 0,
+          "boot_p": 0.6186,
+          "ann_mean_lo": -0.009656,
+          "ann_mean_hi": 0.006698,
+          "skew": -3.922672,
+          "kurt": 57.350075,
+          "n_days": 482,
+          "annual": {
+            "2025": -0.00684,
+            "2026": 0.004833
+          },
+          "best_trade": 240.0,
+          "worst_trade": -240.0
+        },
+        "100,000": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": -1397.0,
+          "cagr": -0.007314,
+          "max_dd": 0.02713,
+          "sharpe": -0.521807,
+          "sortino": -0.201071,
+          "trades": 9,
+          "expectancy": -155.222222,
+          "win_rate": 0.333333,
+          "profit_factor": 0.465161,
+          "without_best": -2211.0,
+          "ror_mean": -0.172234,
+          "mean_risk": 874.444444,
+          "skipped_capital": 161,
+          "unfilled": 0,
+          "boot_p": 0.8408,
+          "ann_mean_lo": -0.021735,
+          "ann_mean_hi": 0.007804,
+          "skew": -1.646039,
+          "kurt": 22.347418,
+          "n_days": 482,
+          "annual": {
+            "2025": -0.01792,
+            "2026": 0.004022
+          },
+          "best_trade": 600.0,
+          "worst_trade": -699.0
+        },
+        "1,000,000": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": -287650.2,
+          "cagr": -0.162206,
+          "max_dd": 0.378117,
+          "sharpe": -0.344354,
+          "sortino": -0.297672,
+          "trades": 168,
+          "expectancy": -1712.203571,
+          "win_rate": 0.52381,
+          "profit_factor": 0.708437,
+          "without_best": -462668.4,
+          "ror_mean": -0.054614,
+          "mean_risk": 21475.805952,
+          "skipped_capital": 2,
+          "unfilled": 0,
+          "boot_p": 0.7273,
+          "ann_mean_lo": -0.516887,
+          "ann_mean_hi": 0.259239,
+          "skew": -0.894904,
+          "kurt": 10.12726,
+          "n_days": 482,
+          "annual": {
+            "2025": -0.077931,
+            "2026": -0.227444
+          },
+          "best_trade": 25353.2,
+          "worst_trade": -57028.2
+        }
+      },
+      "expectancy_ci": [
+        -510.64445454545455,
+        1403.7098026315784
+      ],
+      "acceptance": {
+        "closed trades": {
+          "value": 19,
+          "target": ">= 50",
+          "pass": false
+        },
+        "net expectancy": {
+          "value": 314.294737,
+          "target": "> 0",
+          "pass": true
+        },
+        "profit factor": {
+          "value": 1.523825,
+          "target": ">= 1.25",
+          "pass": true
+        },
+        "net at doubled costs": {
+          "value": 4450.2,
+          "target": "> 0",
+          "pass": true
+        },
+        "net without best trades": {
+          "value": -8730.0,
+          "target": "> 0",
+          "pass": false
+        },
+        "bootstrap p (mean daily return)": {
+          "value": 0.2229,
+          "target": "<= 0.0167",
+          "pass": false
+        },
+        "Sharpe": {
+          "value": 0.49638,
+          "target": ">= 1.0",
+          "pass": false
+        },
+        "max drawdown": {
+          "value": 0.027987,
+          "target": "<= 15%",
+          "pass": true
+        },
+        "CAGR": {
+          "value": 0.012393,
+          "target": ">= 15%",
+          "pass": false
+        },
+        "beats unconditional structure": {
+          "value": {
+            "sharpe": null,
+            "net": null
+          },
+          "target": "Sharpe and net above",
+          "pass": false
+        }
+      },
+      "validated": false
+    },
+    {
+      "id": "C04",
+      "multiple": 1.0,
+      "base": {
+        "start": "2025-01-02",
+        "end": "2026-12-03",
+        "net": 0.0,
+        "cagr": 0.0,
+        "max_dd": 0.0,
+        "sharpe": null,
+        "sortino": null,
+        "trades": 0,
+        "expectancy": null,
+        "win_rate": null,
+        "profit_factor": null,
+        "without_best": null,
+        "ror_mean": null,
+        "mean_risk": 0.0,
+        "skipped_capital": 99,
+        "unfilled": 0,
+        "boot_p": 1.0,
+        "ann_mean_lo": 0.0,
+        "ann_mean_hi": 0.0,
+        "skew": null,
+        "kurt": null,
+        "n_days": 482,
+        "annual": {
+          "2025": 0.0,
+          "2026": 0.0
+        },
+        "best_trade": null,
+        "worst_trade": null
+      },
+      "scaled": {
+        "start": "2025-01-02",
+        "end": "2026-12-03",
+        "net": 0.0,
+        "cagr": 0.0,
+        "max_dd": 0.0,
+        "sharpe": null,
+        "sortino": null,
+        "trades": 0,
+        "expectancy": null,
+        "win_rate": null,
+        "profit_factor": null,
+        "without_best": null,
+        "ror_mean": null,
+        "mean_risk": 0.0,
+        "skipped_capital": 99,
+        "unfilled": 0,
+        "boot_p": 1.0,
+        "ann_mean_lo": 0.0,
+        "ann_mean_hi": 0.0,
+        "skew": null,
+        "kurt": null,
+        "n_days": 482,
+        "annual": {
+          "2025": 0.0,
+          "2026": 0.0
+        },
+        "best_trade": null,
+        "worst_trade": null
+      },
+      "stress": {
+        "doubled costs": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 0.0,
+          "cagr": 0.0,
+          "max_dd": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "trades": 0,
+          "expectancy": null,
+          "win_rate": null,
+          "profit_factor": null,
+          "without_best": null,
+          "ror_mean": null,
+          "mean_risk": 0.0,
+          "skipped_capital": 99,
+          "unfilled": 0,
+          "boot_p": 1.0,
+          "ann_mean_lo": 0.0,
+          "ann_mean_hi": 0.0,
+          "skew": null,
+          "kurt": null,
+          "n_days": 482,
+          "annual": {
+            "2025": 0.0,
+            "2026": 0.0
+          },
+          "best_trade": null,
+          "worst_trade": null
+        },
+        "optimistic fills": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 0.0,
+          "cagr": 0.0,
+          "max_dd": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "trades": 0,
+          "expectancy": null,
+          "win_rate": null,
+          "profit_factor": null,
+          "without_best": null,
+          "ror_mean": null,
+          "mean_risk": 0.0,
+          "skipped_capital": 99,
+          "unfilled": 0,
+          "boot_p": 1.0,
+          "ann_mean_lo": 0.0,
+          "ann_mean_hi": 0.0,
+          "skew": null,
+          "kurt": null,
+          "n_days": 482,
+          "annual": {
+            "2025": 0.0,
+            "2026": 0.0
+          },
+          "best_trade": null,
+          "worst_trade": null
+        },
+        "two-session delay": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": -4339.4,
+          "cagr": -0.009095,
+          "max_dd": 0.03631,
+          "sharpe": -0.409542,
+          "sortino": -0.082468,
+          "trades": 1,
+          "expectancy": -4339.4,
+          "win_rate": 0.0,
+          "profit_factor": 0.0,
+          "without_best": null,
+          "ror_mean": -0.937884,
+          "mean_risk": 4626.8,
+          "skipped_capital": 98,
+          "unfilled": 0,
+          "boot_p": 0.7708,
+          "ann_mean_lo": -0.040174,
+          "ann_mean_hi": 0.011299,
+          "skew": -3.849846,
+          "kurt": 69.104199,
+          "n_days": 482,
+          "annual": {
+            "2025": -0.017358,
+            "2026": 0.0
+          },
+          "best_trade": -4339.4,
+          "worst_trade": -4339.4
+        }
+      },
+      "capital": {
+        "50,000": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 0.0,
+          "cagr": 0.0,
+          "max_dd": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "trades": 0,
+          "expectancy": null,
+          "win_rate": null,
+          "profit_factor": null,
+          "without_best": null,
+          "ror_mean": null,
+          "mean_risk": 0.0,
+          "skipped_capital": 99,
+          "unfilled": 0,
+          "boot_p": 1.0,
+          "ann_mean_lo": 0.0,
+          "ann_mean_hi": 0.0,
+          "skew": null,
+          "kurt": null,
+          "n_days": 482,
+          "annual": {
+            "2025": 0.0,
+            "2026": 0.0
+          },
+          "best_trade": null,
+          "worst_trade": null
+        },
+        "100,000": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": 0.0,
+          "cagr": 0.0,
+          "max_dd": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "trades": 0,
+          "expectancy": null,
+          "win_rate": null,
+          "profit_factor": null,
+          "without_best": null,
+          "ror_mean": null,
+          "mean_risk": 0.0,
+          "skipped_capital": 99,
+          "unfilled": 0,
+          "boot_p": 1.0,
+          "ann_mean_lo": 0.0,
+          "ann_mean_hi": 0.0,
+          "skew": null,
+          "kurt": null,
+          "n_days": 482,
+          "annual": {
+            "2025": 0.0,
+            "2026": 0.0
+          },
+          "best_trade": null,
+          "worst_trade": null
+        },
+        "1,000,000": {
+          "start": "2025-01-02",
+          "end": "2026-12-03",
+          "net": -175028.8,
+          "cagr": -0.09552,
+          "max_dd": 0.284157,
+          "sharpe": -0.390214,
+          "sortino": -0.347266,
+          "trades": 99,
+          "expectancy": -1767.967677,
+          "win_rate": 0.414141,
+          "profit_factor": 0.749136,
+          "without_best": -297402.8,
+          "ror_mean": -0.087851,
+          "mean_risk": 14624.056566,
+          "skipped_capital": 0,
+          "unfilled": 0,
+          "boot_p": 0.7288,
+          "ann_mean_lo": -0.33924,
+          "ann_mean_hi": 0.174371,
+          "skew": -0.80083,
+          "kurt": 6.38212,
+          "n_days": 482,
+          "annual": {
+            "2025": 8.9e-05,
+            "2026": -0.175102
+          },
+          "best_trade": 26481.2,
+          "worst_trade": -19846.8
+        }
+      },
+      "expectancy_ci": [
+        NaN,
+        NaN
+      ],
+      "acceptance": {
+        "closed trades": {
+          "value": 0,
+          "target": ">= 50",
+          "pass": false
+        },
+        "net expectancy": {
+          "value": null,
+          "target": "> 0",
+          "pass": false
+        },
+        "profit factor": {
+          "value": null,
+          "target": ">= 1.25",
+          "pass": false
+        },
+        "net at doubled costs": {
+          "value": 0.0,
+          "target": "> 0",
+          "pass": false
+        },
+        "net without best trades": {
+          "value": null,
+          "target": "> 0",
+          "pass": false
+        },
+        "bootstrap p (mean daily return)": {
+          "value": 1.0,
+          "target": "<= 0.0167",
+          "pass": false
+        },
+        "Sharpe": {
+          "value": null,
+          "target": ">= 1.0",
+          "pass": false
+        },
+        "max drawdown": {
+          "value": 0.0,
+          "target": "<= 15%",
+          "pass": true
+        },
+        "CAGR": {
+          "value": 0.0,
+          "target": ">= 15%",
+          "pass": false
+        },
+        "beats unconditional structure": {
+          "value": {
+            "sharpe": null,
+            "net": null
+          },
+          "target": "Sharpe and net above",
+          "pass": false
+        }
+      },
+      "validated": false
+    }
+  ],
+  "verdict": "NO VALIDATED STRATEGY FOUND"
+}

@@ -1,0 +1,33 @@
+{
+  "frozen_at": "2026-12-04T23:24:16+00:00",
+  "configs_in_ledger": 18,
+  "validated": 6,
+  "val_sharpes": [
+    1.11751,
+    0.471461,
+    1.482814,
+    -0.253325,
+    0.256792,
+    1.480244
+  ],
+  "finalists": [
+    {
+      "id": "C08",
+      "research_family": "F1",
+      "digest": "ecf17bcc1f2ad965",
+      "multiple": 1.0
+    },
+    {
+      "id": "C18",
+      "research_family": "P",
+      "digest": "b1a73c06107d2b05",
+      "multiple": 1.0
+    },
+    {
+      "id": "C04",
+      "research_family": "F6",
+      "digest": "ce260b154386ae93",
+      "multiple": 1.0
+    }
+  ]
+}

@@ -20,6 +20,11 @@ def open_session(
     name: str | None = None, app_key: str | None = None, config_name: str | None = None
 ) -> session.Session: ...
 def close_session() -> None: ...
+def get_data(
+    universe: str | Iterable[str],
+    fields: str | Iterable[str] | None = None,
+    parameters: str | dict[str, str] | None = None,
+) -> DataFrame: ...
 def get_history(
     universe: str | Iterable[str],
     fields: str | Iterable[str] | None = None,

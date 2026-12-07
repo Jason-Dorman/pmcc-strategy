@@ -45,3 +45,5 @@ desktop.ini
 # CORP research: trade-level records carry LSEG quotes; keep them local (CORP SPEC CR-11)
 research/conditional_option_risk_pricing/results/all_trades*.csv
 research/conditional_option_risk_pricing/results/local/
+# ORD research: the final test's trade ledgers carry LSEG quotes and RICs; keep them local
+research/option_return_discovery/results/local/
