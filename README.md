@@ -101,6 +101,9 @@ just corp-pull --plan-only                                              # CORP's
 just ord-pull --plan-only                                               # ORD research (personal; research/option_return_discovery/SPEC.md): the option panels' pull estimate; drop --plan-only to pull into the gitignored data_cache/ord/
 just ord report                                                         # ORD's ledger, selection and final test → research/option_return_discovery/results/REPORT.md (verdict: NO VALIDATED STRATEGY FOUND)
 just ftg-probe --plan-only                                              # FTG-01 data-availability probe (research only; research/ftg_data_probe/FEASIBILITY.md): drop --plan-only to ask LSEG → data_cache/probes/ftg_*.json
+just ftg-pull --plan-only                                               # FTG-01 fundamental transmission (research only; research/fundamental_transmission/SPEC.md): the LSEG pull estimate; drop --plan-only to pull actuals, consensus, broker estimates and prices into the gitignored data_cache/ftg/lseg/
+just ftg-edgar --documents                                              # FTG-01's EDGAR pull: filing lists, XBRL facts and the 10-K/10-Q texts (SEC_USER_AGENT from .env) → data_cache/ftg/edgar/
+just ftg run                                                            # FTG-01 from the caches only: relationships, events, pairs, restatement audit, the frozen tests → research/fundamental_transmission/results/
 just corp-run                                                           # CORP's backtests from the cache only: coverage, development and validation, the frozen selection, the final test, robustness → research/conditional_option_risk_pricing/results/
 just web-dev                                                            # export, then the site on Vite's dev server
 just web-build                                                          # export, then the static site in web/dist and the dist guard

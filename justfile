@@ -93,6 +93,22 @@ ord-pull *ARGS:
 ftg-probe *ARGS:
     if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.ftg_data_probe.probe {{ARGS}}
 
+# FTG-01's LSEG pull (research/fundamental_transmission/, SPEC §3): actuals, consensus paths,
+# analyst detail and daily prices into the gitignored data_cache/ftg/lseg/, a file per request,
+# never overwritten (a rerun resumes). --part to run some; --plan-only first. Credentials as
+# corp-probe's
+ftg-pull *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.fundamental_transmission.cli pull {{ARGS}}
+
+# FTG-01's EDGAR pull (SPEC §2): filing lists and XBRL facts; --documents adds the 10-K/10-Q texts,
+# which need SEC_USER_AGENT (the contact the SEC sees) in the environment or .env. --plan-only first
+ftg-edgar *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.fundamental_transmission.cli edgar {{ARGS}}
+
+# FTG-01 from the caches only (no network): relationships, build, analyze, audit
+ftg *ARGS:
+    {{uv}} python -m research.fundamental_transmission.cli {{ARGS}}
+
 # ORD's research from the cache only (no LSEG): discovery, friction, dev IDS, validate IDS, ledger,
 # select, final, report → research/option_return_discovery/results/
 ord *ARGS:

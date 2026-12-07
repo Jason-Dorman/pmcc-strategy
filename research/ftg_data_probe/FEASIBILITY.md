@@ -172,3 +172,5 @@ Analyst detail is the largest pull at roughly 10–25 minutes; the platform key 
 
    This settles supply-chain point-in-time snapshots (the as-of overlap scores), the events calendar, and news and filings, if the desktop entitlements include them.
 2. If they don't, supply-chain history, news and transcripts need an entitlement change: news scope `trapi.data.news.read`, supply chain, and filings document fields. Or they need a source outside LSEG.
+
+**Outcome (2026-12-07):** the desktop rerun aborted before any request: Workspace was not running (`OpenState.Closed`), so step 1 is still open. The study itself, `research/fundamental_transmission/`, took relationships from SEC EDGAR's 10-K and 10-Q text instead (its SPEC §3, FT-02).

@@ -1,0 +1,10 @@
+{
+ "rows": 3235804,
+ "not_quarter": 0,
+ "distinct": 1251238,
+ "ambiguous": 1247137,
+ "analysts": 12751,
+ "analysts_misaligned": 12523,
+ "used": false,
+ "reason": "misaligned (FT-05)"
+}
