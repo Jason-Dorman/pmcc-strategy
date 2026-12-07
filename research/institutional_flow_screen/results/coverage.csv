@@ -1,0 +1,9 @@
+instrument,ric,inception_documented,first_bar,last_bar,bars,spy_sessions_without_bar,bars_on_non_spy_days,missing_open,missing_volume,open_outside_range,distributions_applied,distributions_in_lseg_bars,distributions_without_amount
+SPY,SPY.P,1993-01-22,2006-10-03,2026-12-04,5075,0,0,0,0,0,79,"",1
+QQQ,QQQ.O,1999-03-10,2006-10-03,2026-12-04,5075,0,0,0,0,0,79,"2014-02-27, 2023-12-27",1
+IWM,IWM.P,2000-05-22,2006-10-03,2026-12-04,5075,0,0,0,0,1,78,"",2
+AGG,AGG.P,2003-09-22,2006-10-02,2026-12-04,5076,0,1,0,0,0,240,"",2
+TLT,TLT.O,2002-07-22,2006-10-03,2026-12-04,5075,0,0,0,0,0,244,"",2
+IEF,IEF.O,2002-07-22,2006-10-03,2026-12-04,5075,0,0,0,0,0,244,"",2
+VIX,.VIX,1993-01-19,2006-10-03,2026-12-04,5109,0,34,0,,0,0,"",0
+SPX,.SPX,1957-03-04,2006-10-03,2026-12-04,5075,0,0,0,,0,0,"",0

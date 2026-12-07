@@ -109,6 +109,17 @@ ftg-edgar *ARGS:
 ftg *ARGS:
     {{uv}} python -m research.fundamental_transmission.cli {{ARGS}}
 
+# IFA-01's LSEG pull (research/institutional_flow_screen/, SPEC §2): daily bars of SPY, QQQ, IWM,
+# AGG, TLT, IEF, VIX and the S&P 500 from Oct 2006, the funds' unadjusted closes, distributions and
+# launch dates into the gitignored data_cache/ifa/, never overwritten. --plan-only first.
+# Credentials as corp-probe's
+ifa-pull *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.institutional_flow_screen.cli pull {{ARGS}}
+
+# IFA-01 from the cache only (no network): `just ifa run` → research/institutional_flow_screen/results/
+ifa *ARGS:
+    {{uv}} python -m research.institutional_flow_screen.cli {{ARGS}}
+
 # ORD's research from the cache only (no LSEG): discovery, friction, dev IDS, validate IDS, ledger,
 # select, final, report → research/option_return_discovery/results/
 ord *ARGS:
