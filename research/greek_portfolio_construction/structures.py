@@ -18,8 +18,10 @@ from research.greek_portfolio_construction.settings import Targets
 class Family(StrEnum):
     CSP = "cash-secured put"
     COVERED_CALL = "covered call"
-    WHEEL = "wheel"
-    PMCC = "baseline PMCC"
+    WHEEL = "30-day wheel"
+    WHEEL_WEEKLY = "weekly wheel"
+    PMCC = "30-day PMCC"
+    PMCC_WEEKLY = "weekly PMCC"
     LONG_CALL = "long ITM call"
     CALENDAR = "calendar spread"
     DIAGONAL = "diagonal spread"
@@ -152,6 +154,17 @@ def wheel(chain: Chain, tgt: Targets) -> Built:
     return Position("S03", Family.WHEEL, chain.name, (Leg(-1, put),), note)
 
 
+def wheel_weekly(chain: Chain, tgt: Targets) -> Built:
+    """The original weekly wheel's opening leg (W-P3), its call phase (W-C3) in the note: Phase 2
+    SPEC §2, P1-5."""
+    put = _otm_short(chain, "T7", Right.PUT, tgt.short_delta)
+    call = _otm_short(chain, "T7", Right.CALL, tgt.short_delta)
+    if put is None or call is None:
+        return _missing("S03w", Family.WHEEL_WEEKLY, chain, "T7 put or call near the target delta")
+    note = f"call phase: 100 sh at {put.quote.strike:g}, short {call.quote.strike:g} T7 call"
+    return Position("S03w", Family.WHEEL_WEEKLY, chain.name, (Leg(-1, put),), note)
+
+
 def _leap_call(chain: Chain, tgt: Targets) -> Priced | None:
     return nearest_delta(_side(chain, _leap_tenor(chain), Right.CALL), tgt.leap_delta)
 
@@ -163,6 +176,16 @@ def pmcc(chain: Chain, tgt: Targets) -> Built:
         return _missing("S04", Family.PMCC, chain, "LEAP Δ≈0.80 call or T30 Δ≈0.30 call")
     note = "" if chain.tenor("LEAP") else "no LEAP listed: long leg at T180"
     return Position("S04", Family.PMCC, chain.name, (Leg(1, long), Leg(-1, short)), note)
+
+
+def pmcc_weekly(chain: Chain, tgt: Targets) -> Built:
+    """The original weekly PMCC (E-L2, E-L3, E-S3): a T180 Δ≈0.80 call under a T7 Δ≈0.30 call
+    (Phase 2 SPEC §2, P1-5)."""
+    long = nearest_delta(_side(chain, "T180", Right.CALL), tgt.leap_delta)
+    short = _otm_short(chain, "T7", Right.CALL, tgt.short_delta)
+    if long is None or short is None or short.quote.strike <= long.quote.strike:
+        return _missing("S04w", Family.PMCC_WEEKLY, chain, "T180 Δ≈0.80 call or T7 Δ≈0.30 call")
+    return Position("S04w", Family.PMCC_WEEKLY, chain.name, (Leg(1, long), Leg(-1, short)))
 
 
 def long_call(chain: Chain, tgt: Targets) -> Built:
@@ -247,9 +270,13 @@ def _condor(chain: Chain, tgt: Targets, sid: str, family: Family, narrow: bool) 
     sc = _winged_short(calls, chain.spot, tgt.condor_delta)
     if sp is None or sc is None:
         return _missing(sid, family, chain, "T30 Δ≈0.20 put or call with a strike beyond it")
-    grid_only = not narrow
-    lp = _next_out(puts, sp, grid_only=grid_only)
-    lc = _next_out(calls, sc, grid_only=grid_only)
+    if narrow:  # the first listed strike beyond each short, from the adjacent wings (P1-7)
+        expiry = sp.quote.expiry
+        lp = _next_out(chain.at(expiry, Right.PUT, adjacent=True), sp, grid_only=False)
+        lc = _next_out(chain.at(expiry, Right.CALL, adjacent=True), sc, grid_only=False)
+    else:
+        lp = _next_out(puts, sp, grid_only=True)
+        lc = _next_out(calls, sc, grid_only=True)
     if lp is None or lc is None:
         return _missing(sid, family, chain, "T30 wing beyond a short strike")
     legs = (Leg(-1, sp), Leg(1, lp), Leg(-1, sc), Leg(1, lc))
@@ -301,7 +328,9 @@ BUILDERS: tuple[Callable[[Chain, Targets], Built | None], ...] = (
     csp,
     covered_call,
     wheel,
+    wheel_weekly,
     pmcc,
+    pmcc_weekly,
     long_call,
     calendar,
     diagonal,

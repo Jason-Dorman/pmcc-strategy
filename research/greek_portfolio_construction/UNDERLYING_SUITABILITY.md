@@ -13,7 +13,8 @@ discusses them.
 ## 1. The snapshot day
 
 Every chain measure comes from one session, `D` = **Monday 2026-12-07**, quoted from the hourly
-bar ending at 15:00 ET (GP-06).
+bar ending at 15:00 ET (GP-06). IVs are solved against the underlying's last trade in the same bar
+(GP-21).
 
 The session followed a volatile autumn:
 
@@ -21,7 +22,7 @@ The session followed a volatile autumn:
   15%, NVDA's 79% against 51%, and INTC's 106% against 87%.
 - 20-day realized vol was higher still: NVDA's 127%, SMH's 88%, QQQ's 43%.
 - 30-day ATM implied vol sat *below* 60-day realized vol on most ETFs (IV/HV60 0.75–0.95). On 10
-  of the 16 single stocks it sat above (1.04–1.38).
+  of the 16 single stocks it sat above (1.03–1.39).
 
 As a result, option prices, and therefore premiums, requirements and stress figures, are those of
 an elevated-vol market. A calmer day would show smaller premiums, tighter spreads and smaller
@@ -102,13 +103,15 @@ The figures below are open interest at the 0.30-delta put ~30 days out (`results
 - **SPY and QQQ have the best chains in the study.** SPY's spreads are 1%, its open interest is
   deep and three weeklies are listed. QQQ's spreads are 2%. Their notionals ($72,000 and $64,000)
   rule out cash-secured puts, covered calls and the wheel at any size the sleeve can hold, and
-  they make even one LEAP call cost $12,000–15,000. SPY is "executable now" for five structures:
-  calendar, debit spread, credit spread, iron condor and the portfolio hedge. All five are
-  defined-risk spreads built from the tight chain.
+  they make even one LEAP call cost $11,800–13,900. SPY is "executable now" for two structures,
+  the calendar and the debit spread. Its credit spreads, condors and hedge fit the sleeve on their
+  requirement, but an early assignment of their American short put would need $62,500–70,000, so
+  they are "higher capital".
 - **IWM is the most practical broad-market name for this account.** Its notional is $27,000, its
   step at the short put is $0.50, its spread is 2%, and its options carry the same market beta
-  (1.08) as SPY. It has the most "executable now" rows of any name (8 of 15): calendar, diagonal,
-  debit spread, credit spread, both condors, straddle and the hedge.
+  (1.08) as SPY. Four of its rows are "executable now": calendar, diagonal, debit spread and
+  straddle. Its credit spreads, condors and hedge are "higher capital" for the same reason as
+  SPY's: an assignment would need $24,500–26,300.
 - **DIA's chain is thin.** Its 30-day spread is 5% (10% on the daily final quote) and its open
   interest is 2 at the short put. It offers nothing that SPY doesn't.
 - **EFA and EEM are cheap but poorly quoted.** EFA ($102) has open interest of 893 at the put but
@@ -121,7 +124,8 @@ The figures below are open interest at the 0.30-delta put ~30 days out (`results
 XSP gives SPY's exposure with different mechanics:
 
 - **European, cash-settled.** There is no early assignment and no shares to finance. A short put's
-  "assignment cash" is zero, so B's assignment rule never binds it.
+  "assignment cash" is zero, so the assignment rule (`SPEC.md` §8) never binds it. That makes its
+  credit spread and its hedge the only "executable now" rows of their kind.
 - **Broad-index margin.** A naked put needs 15% of the underlying instead of 20%. One naked
   0.30-delta put needs $8,600, against $12,300 for SPY's.
 - **Section 1256 tax treatment.** Its gains are taxed 60/40 (`DATA_COVERAGE.md` §4).
@@ -141,12 +145,14 @@ defined-risk structures on XSP needs no new download.
 - **TLT is the cleanest small-notional name in the universe.** Its notional is $8,100, its step
   is $0.50, its spread is 2%, and it has deep open interest (10,821 at the deep-ITM LEAP call).
   Its beta to SPY is 0.08 and its 60-day vol is 12%, the lowest here.
-  - Six of its structures are "executable now": long call, calendar, diagonal, debit spread,
-    credit spread and straddle.
+  - Five of its structures are "executable now": long call, calendar, diagonal, debit spread and
+    straddle. Its credit spread fits the sleeve on requirement, but an assignment would need
+    $7,900.
   - It is the name whose Greeks least duplicate the core portfolio's.
   - Its 4.1% dividend yield matters for short calls: an ex-date falls before every T30 short.
 - **GLD ($346) is well quoted (2%) but large.** Its beta to SPY is 0.32. The one "executable now"
-  row is the calendar; the debit and credit spreads are "investigate" on open interest.
+  row is the calendar. The debit spread is "investigate" on open interest, and the credit spread
+  "higher capital" for its assignment cash.
 
 ### 3.4 Sector ETFs: XLF, XLE, XLK, XLV, XLU, XLP, XLI, XLY, SMH, KRE
 
@@ -154,15 +160,16 @@ The sector funds are the weakest class on quote quality:
 
 - Spreads at the 0.30-delta put run 8–65%. Open interest at that strike is under 30, or not
   recorded, for seven of the ten.
-- Most rows land in "investigate" on open interest or friction. Six funds have no "executable
-  now" row: XLK, XLV, XLI, XLY, SMH and KRE.
+- Most rows land in "investigate" on open interest or friction, or in "higher capital": the
+  stock-backed rows, and the spreads and condors whose assignment needs more than the sleeve.
+  Six funds have no "executable now" row: XLK, XLV, XLI, XLY, SMH and KRE.
 - The exceptions:
   - **XLF** ($56, $0.50 step, open interest 776 at the put): three "executable now" rows
     (diagonal, debit spread, straddle).
   - **XLE, XLU, XLP:** the long ITM call only.
 - **SMH** behaves like a second NVDA. Its beta is 2.06, its 60-day vol 65%, and it had 40 days
   with a move over 5% in three years. Its $42,000 notional also puts it with SPY for size.
-- **KRE**'s IV was 1.73 × its 60-day realized vol, the highest ratio here. KRE's history has the
+- **KRE**'s IV was 1.75 × its 60-day realized vol, the highest ratio here. KRE's history has the
   sharpest gaps of any fund: −12.3% in one day and −25.8% in five. Its chain prices that tail.
 
 ORD's history covers XLF and XLE. Their medians are 11% and 10% over 2018–2026, and 17% and
@@ -174,8 +181,10 @@ spreads rest on this one day.
 These are the only names on which assignment and the cash-secured put fit the sleeve:
 
 - **F, SOFI, T and PFE** fit both cash-secured puts and covered calls in $3,000.
-  - F ($12) and SOFI ($13) have six "executable now" rows each, including the cash-secured put,
-    the covered call and the wheel.
+  - F ($12) and SOFI ($13) have seven "executable now" rows each, including the cash-secured put,
+    the covered call and both wheels.
+  - Their credit spreads and condors are the only ones besides XSP's whose assignment fits the
+    sleeve, but they are "investigate" on friction.
   - T and PFE fit, but their open interest and spreads place most rows in "investigate".
 - **The price of that fit is single-name risk.**
   - F's worst day since December 2020 was −18.4% and SOFI's −15.4%. SOFI's beta to SPY is 2.28
@@ -190,7 +199,8 @@ These are the only names on which assignment and the cash-secured put fit the sl
   - ORD's history gives it the only clearly negative average of IV minus later realized vol in
     the study: −4.8 points, with IV above realized vol in only 50% of months.
   - Its chain is liquid (5% spread, open interest 9,144 at the deep-ITM LEAP call).
-  - Its PMCC is one of the two "executable now" PMCC rows.
+  - Its 30-day PMCC is one of the two "executable now" 30-day PMCC rows, and its weekly PMCC
+    the only "executable now" weekly one.
 - **Their spreads look wide in percentage terms** (16–49% at the money for most, 3–8% in ORD's
   long history), but in dollars they are a few cents to a few dimes (§2.2).
 
@@ -200,7 +210,7 @@ These are the only names on which assignment and the cash-secured put fit the sl
   $35,000–46,000 notionals put every stock-backed structure out of reach.
 - **AAPL** has three "executable now" rows (calendar, debit spread, straddle). MSFT has none: its
   calendar and debit spread use a leg with open interest of 69, its credit spreads and condors
-  lose 35–155% of their payoff to the spread, and its straddle ($3,806) is just above the sleeve.
+  would need $42,000–43,500 at assignment, and its straddle ($3,806) is just above the sleeve.
 - **JPM, XOM, KO, WMT:** their snapshot spreads (11–68%) are much wider than their ORD history
   (4.5–6% over 12 months), so their rows are mostly "investigate".
 - **KO** stands out as a defensive name: beta −0.03 over three years, worst five-session move only
@@ -213,7 +223,8 @@ These are the only names on which assignment and the cash-secured put fit the sl
   - Its notional is $13,100, below SPY's.
   - Its beta to SPY is 2.19, its 60-day vol 79%, and it had 57 days with a move over 5% in three
     years.
-  - Five of its structures are "executable now", all defined-risk spreads or long premium.
+  - Four of its structures are "executable now": calendar, diagonal, debit spread and straddle.
+    Its credit spread and condors are "higher capital" for their assignment cash.
   - Its cash-secured put needs $12,000 at assignment, so it fits only C.
 - **TSLA** ($368) has tight spreads (5%) but a $36,800 notional. Its beta is 2.23, its worst day
   −15.4%, and it had 95 days with a move over 5%. Two rows are "executable now": calendar and
@@ -290,4 +301,5 @@ percentile describe that trade-off better than the mean.
 - **Quoted too thinly on this day to judge:** DIA, EFA, EEM, XLK, XLV, XLU, XLI, XLY, KRE. Their
   rows sit in "investigate" until several sessions of quotes exist.
 - **Comparison only:** XSP. Its settlement removes the early-assignment and assignment-cash
-  problems, but its open interest away from the money is thin.
+  problems, which makes its credit spread and hedge "executable now" where SPY's are not. Its
+  open interest away from the money is thin.

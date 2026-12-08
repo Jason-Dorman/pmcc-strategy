@@ -1,10 +1,11 @@
 """SPEC §6.2, §7 and §8 on a synthetic chain: legs, money, maximum loss and requirements."""
 
+from dataclasses import replace
 from datetime import date, timedelta
 
 import pytest
 
-from research.greek_portfolio_construction import bsm, margin, risk
+from research.greek_portfolio_construction import bsm, margin, report, risk
 from research.greek_portfolio_construction import structures as st
 from research.greek_portfolio_construction.bsm import Right
 from research.greek_portfolio_construction.chain import Chain, Quote, build
@@ -12,7 +13,13 @@ from research.greek_portfolio_construction.settings import load
 
 DAY = date(2026, 12, 7)
 SPOT, R, Q, VOL = 50.0, 0.04, 0.0, 0.30
-TENORS = {"T30": DAY + timedelta(39), "T90": DAY + timedelta(102), "LEAP": DAY + timedelta(410)}
+TENORS = {
+    "T7": DAY + timedelta(4),
+    "T30": DAY + timedelta(39),
+    "T90": DAY + timedelta(102),
+    "T180": DAY + timedelta(193),
+    "LEAP": DAY + timedelta(410),
+}
 
 
 def _quote(expiry: date, right: Right, k: float, *, in_grid: bool = True) -> Quote:
@@ -41,7 +48,7 @@ def chain() -> Chain:
         for right in Right
         for k in range(30, 71)
     ]
-    return build("XYZ", DAY, SPOT, R, Q, TENORS, quotes)
+    return build("XYZ", DAY, SPOT, R, Q, dict(TENORS), quotes)
 
 
 def _strikes(pos: st.Built) -> list[tuple[int, str, float]]:
@@ -181,3 +188,95 @@ def test_entry_fills_at_the_mid_and_reports_the_natural_price_beside_it() -> Non
     assert fees == pytest.approx(2 * 0.65)
     natural = risk.entry_natural(pos, mkt)
     assert natural - cash == pytest.approx(risk.natural_spread(pos) / 2)  # half on each leg
+
+
+def test_p1_5_weekly_wheel_sells_the_t7_put_and_keeps_its_own_id() -> None:
+    pos = st.wheel_weekly(chain(), load().targets)
+    assert isinstance(pos, st.Position)
+    assert (pos.sid, pos.family) == ("S03w", st.Family.WHEEL_WEEKLY)
+    [(qty, right, _)] = _strikes(pos)
+    assert (qty, right) == (-1, "P")
+    assert pos.legs[0].option
+    assert pos.legs[0].option.quote.expiry == TENORS["T7"]
+    assert st.wheel(chain(), load().targets).family is st.Family.WHEEL
+
+
+def test_p1_5_weekly_pmcc_is_a_t180_long_under_a_t7_short() -> None:
+    pos = st.pmcc_weekly(chain(), load().targets)
+    assert isinstance(pos, st.Position)
+    assert pos.sid == "S04w"
+    long, short = (leg.option.quote for leg in pos.options if leg.option)
+    assert (long.expiry, short.expiry) == (TENORS["T180"], TENORS["T7"])
+    assert long.strike < SPOT < short.strike
+
+
+def test_p1_6_front_and_back_shocks_move_the_legs_apart() -> None:
+    pos, mkt, _ = _money(st.calendar(chain(), load().targets))
+    day1 = DAY + timedelta(1)
+    parallel = risk.value(pos, mkt, SPOT, 10.0, day1, 0.01)
+    front_only = risk.value(pos, mkt, SPOT, 10.0, day1, 0.01, back_shift=0.0)
+    back_only = risk.value(pos, mkt, SPOT, 0.0, day1, 0.01, back_shift=10.0)
+    flat = risk.value(pos, mkt, SPOT, 0.0, day1, 0.01)
+    assert front_only < flat < back_only  # short front, long back
+    assert parallel == pytest.approx(front_only + back_only - flat)
+
+
+def test_p1_6_term_shocks_apply_only_to_multi_expiry_positions() -> None:
+    cfg = load()
+    cal, _, _ = _money(st.calendar(chain(), cfg.targets))
+    csp, _, _ = _money(st.csp(chain(), cfg.targets))
+    labels = {s.label for s in risk.shock_list(cfg.shocks, None, cfg.term_shocks, cal)}
+    assert {"crash_term", "front_event", "back_rise", "front_relief", "calm"} <= labels
+    assert not any(
+        s.back is not None for s in risk.shock_list(cfg.shocks, None, cfg.term_shocks, csp)
+    )
+
+
+def _recon(pos: st.Built, *, index: bool = False) -> dict[str, object]:
+    cfg = load()
+    p, mkt, cost = _money(pos)
+    req = margin.requirement(p, mkt, cost, cfg.margin, index)
+    shocks = risk.shock_list(cfg.shocks, None, cfg.term_shocks, p)
+    worst = min(min(s.next_day, s.at_horizon) for s in risk.stress(p, mkt, cost, shocks, 0.01))
+    return report.reconcile(p, req, risk.max_loss(p, cost), worst, 0.65, index)
+
+
+def test_p1_1_a_credit_spread_reconciles() -> None:
+    got = _recon(st.credit_narrow(chain(), load().targets))
+    assert got["recon_defined_req_eq_max_loss"] is True
+    assert got["recon_stress_within_max_loss"] is True
+    assert got["recon_breaks"] == ""
+    assert got["max_loss_excludes"] != ""  # American: early assignment is outside it
+
+
+def test_p1_1_a_csp_requirement_is_the_strike_less_the_premium() -> None:
+    got = _recon(st.csp(chain(), load().targets))
+    assert got["recon_csp_req_eq_strike_less_premium"] is True
+    assert got["recon_defined_req_eq_max_loss"] is None
+
+
+def test_p1_1_a_european_single_expiry_spread_excludes_nothing() -> None:
+    assert _recon(st.credit_narrow(chain(), load().targets), index=True)["max_loss_excludes"] == ""
+
+
+def test_p1_1_a_calendar_names_what_its_max_loss_leaves_out() -> None:
+    got = _recon(st.calendar(chain(), load().targets))
+    assert "assignment" in str(got["max_loss_excludes"])
+
+
+def test_p1_7_adjacent_only_strikes_serve_s12_wings_and_nothing_else() -> None:
+    """Even strikes are the grid; odd ones were asked only as adjacent wings."""
+    quotes = [
+        replace(_quote(e, right, float(k), in_grid=k % 2 == 0), adjacent_only=k % 2 == 1)
+        for e in TENORS.values()
+        for right in Right
+        for k in range(30, 71)
+    ]
+    c = build("XYZ", DAY, SPOT, R, Q, dict(TENORS), quotes)
+    tgt = load().targets
+    assert all(k % 2 == 0 for k in (p.quote.strike for p in c.contracts))
+    s11, s12 = _strikes(st.condor(c, tgt)), _strikes(st.condor_narrow(c, tgt))
+    assert [k for q, _, k in s11 if q < 0] == [k for q, _, k in s12 if q < 0]  # shared shorts
+    assert all(k % 2 == 1 for q, _, k in s12 if q > 0)  # the adjacent strikes
+    for built in (st.credit_spread(c, tgt), st.strangle(c, tgt), st.condor(c, tgt)):
+        assert all(k % 2 == 0 for _, _, k in _strikes(built))

@@ -33,6 +33,18 @@ steps:
     IWM: [1.0, 1.0]
     SPY: [1.0, 1.0]
     XSP: [1.0, 1.0]
+  mid:  # 60 to 150 days: stage 0 found whole-dollar strikes only at ~75 days (DATA_QUALITY §2)
+    F: [1.0, 2.5]
+    SOFI: [1.0, 2.5]
+    T: [1.0, 2.5]
+    PFE: [1.0, 2.5]
+    INTC: [1.0, 2.5]
+    TLT: [1.0, 1.0]
+    XLF: [1.0, 1.0]
+    GLD: [1.0, 1.0]
+    IWM: [1.0, 1.0]
+    SPY: [1.0, 5.0]
+    XSP: [1.0, 5.0]
   far:
     F: [1.0, 2.5]
     SOFI: [1.0, 2.5]
@@ -45,6 +57,7 @@ steps:
     IWM: [1.0, 5.0]
     SPY: [5.0, 5.0]
     XSP: [5.0, 5.0]
+  mid_from_days: 60
   far_from_days: 150
 
 vol:  # the band's sigma: trailing realized vol of adjusted closes, floored
@@ -113,3 +126,8 @@ stages:
 pull:
   seconds_per_ric: [0.06, 0.2]  # Phase 1's measured range (GPC pull.py)
   discovery_per_month: 3        # RICs asked per name, month and right to measure the strike step
+  batch: 25                     # RICs per API call; an unanswered RIC is asked again alone
+  miss_rate:  # share of the fine grid's RICs that don't answer, by step class (stage 0, 0b)
+    near: 0.01
+    mid: 0.05
+    far: 0.55

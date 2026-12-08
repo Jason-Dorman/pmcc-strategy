@@ -83,10 +83,24 @@ def natural_spread(pos: Position) -> float:
     )
 
 
+def front_expiry(pos: Position) -> date:
+    """The position's shortest option expiry: the front of its term structure."""
+    return min(leg.option.quote.expiry for leg in pos.options if leg.option)
+
+
 def value(
-    pos: Position, mkt: Market, spot: float, vol_shift: float, at: date, floor: float
+    pos: Position,
+    mkt: Market,
+    spot: float,
+    vol_shift: float,
+    at: date,
+    floor: float,
+    back_shift: float | None = None,
 ) -> float:
-    """The model value at `spot`, with every IV shifted by `vol_shift` points, on day `at`."""
+    """The model value at `spot` on day `at`, with every IV shifted by `vol_shift` points; with
+    `back_shift`, only the front expiry's legs take `vol_shift` and the later ones `back_shift`
+    (Phase 2 SPEC §2, P1-6)."""
+    front = front_expiry(pos) if back_shift is not None and pos.options else None
     total = 0.0
     for leg in pos.legs:
         if leg.option is None:
@@ -94,7 +108,8 @@ def value(
             continue
         right, k, expiry, iv = _opt(leg)
         t = max((expiry - at).days, 0) / 365
-        v = max(iv + vol_shift / 100, floor)
+        shift = vol_shift if back_shift is None or expiry == front else back_shift
+        v = max(iv + shift / 100, floor)
         total += leg.qty * bsm.price(right, spot, k, t, mkt.r, mkt.q, v) * MULTIPLIER
     return total
 
@@ -184,40 +199,62 @@ def max_profit(pos: Position, mkt: Market, cost: float, floor: float) -> tuple[f
 
 @final
 @dataclass(frozen=True, slots=True)
-class Stress:
+class Shock:
+    """A price move with a vol shift in points: parallel when `back` is None, else `vol` on the
+    front expiry and `back` on the later ones (P1-6)."""
+
     label: str
     move: float
     vol: float
+    back: float | None = None
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class Stress:
+    shock: Shock
     next_day: float
     at_horizon: float
 
+    @property
+    def label(self) -> str:
+        return self.shock.label
+
 
 def stress(
-    pos: Position, mkt: Market, cost: float, shocks: list[tuple[str, float, float]], floor: float
+    pos: Position, mkt: Market, cost: float, shocks: list[Shock], floor: float
 ) -> list[Stress]:
-    """Each (label, move, vol points) shock's P&L a day after the snapshot and at the horizon."""
+    """Each shock's P&L a day after the snapshot and at the horizon."""
     day1, end = mkt.day + timedelta(days=1), horizon(pos, mkt)
     out: list[Stress] = []
-    for lab, move, vol in shocks:
-        s = mkt.spot * (1 + move)
+    for sh in shocks:
+        s = mkt.spot * (1 + sh.move)
         out.append(
             Stress(
-                lab,
-                move,
-                vol,
-                value(pos, mkt, s, vol, day1, floor) - cost,
-                value(pos, mkt, s, vol, end, floor) - cost,
+                sh,
+                value(pos, mkt, s, sh.vol, day1, floor, sh.back) - cost,
+                value(pos, mkt, s, sh.vol, end, floor, sh.back) - cost,
             )
         )
     return out
 
 
+def multi_expiry(pos: Position) -> bool:
+    return len({leg.option.quote.expiry for leg in pos.options if leg.option}) > 1
+
+
 def shock_list(
-    base: tuple[tuple[float, float], ...], worst5: float | None
-) -> list[tuple[str, float, float]]:
-    """SPEC §7's shocks, plus the name's own worst 5-session move with the nearest shock's vol."""
-    out = [(f"{m:+.0%}", m, v) for m, v in base]
+    base: tuple[tuple[float, float], ...],
+    worst5: float | None,
+    term: tuple[tuple[str, float, float, float], ...] = (),
+    pos: Position | None = None,
+) -> list[Shock]:
+    """SPEC §7's shocks, plus the name's own worst 5-session move with the nearest shock's vol,
+    plus P1-6's front and back shocks when `pos` has legs in more than one expiry."""
+    out = [Shock(f"{m:+.0%}", m, v) for m, v in base]
     if worst5 is not None:
         vol = min(base, key=lambda mv: abs(mv[0] - worst5))[1]
-        out.append(("worst5", worst5, vol))
+        out.append(Shock("worst5", worst5, vol))
+    if pos is not None and multi_expiry(pos):
+        out += [Shock(lab, m, f, b) for lab, m, f, b in term]
     return out

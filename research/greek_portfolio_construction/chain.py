@@ -34,6 +34,7 @@ class Quote:
     source: str = "daily"  # "close bar" or "daily": where bid and ask come from (GP-06)
     daily_bid: float | None = None
     daily_ask: float | None = None
+    adjacent_only: bool = False  # asked only as an adjacent condor wing (P1-7): S12 alone uses it
 
     @property
     def two_sided(self) -> bool:
@@ -91,9 +92,12 @@ class Chain:
     q: float
     tenors: dict[str, date]
     contracts: list[Priced] = field(default_factory=list[Priced])
+    # Contracts asked only as adjacent condor wings (P1-7): S12's wings, and nothing else.
+    adjacent: list[Priced] = field(default_factory=list[Priced])
 
-    def at(self, expiry: date, right: Right) -> list[Priced]:
-        rows = [p for p in self.contracts if p.quote.expiry == expiry and p.quote.right is right]
+    def at(self, expiry: date, right: Right, *, adjacent: bool = False) -> list[Priced]:
+        pool = self.contracts + self.adjacent if adjacent else self.contracts
+        rows = [p for p in pool if p.quote.expiry == expiry and p.quote.right is right]
         return sorted(rows, key=lambda p: p.quote.strike)
 
     def tenor(self, tenor: str) -> date | None:
@@ -116,6 +120,7 @@ def lseg_iv(value: float | None) -> float | None:
 
 
 CLOSE_HOUR_ET = 15  # the bar 15:00 to 16:00 ET (LDG §4.9)
+WING_PARTS = ("wings", "adjwings")  # asked only as wings: z-level wings, adjacent wings (P1-7)
 
 
 def close_bar(rows: pl.DataFrame, day: date) -> pl.DataFrame:
@@ -130,6 +135,19 @@ def close_bar(rows: pl.DataFrame, day: date) -> pl.DataFrame:
     return wide_bar.rename({"BID": "CB_BID", "ASK": "CB_ASK"}, strict=False)
 
 
+def hour_last_trade(rows: pl.DataFrame, rics: dict[str, str], day: date) -> dict[str, float]:
+    """Each name's last trade in the 15:00 ET hourly bar of `day` (`rics`: name → RIC), the
+    underlying price contemporaneous with the closing bar's option quotes (P1-4)."""
+    if rows.is_empty():
+        return {}
+    et = rows.filter(pl.col("field") == "TRDPRC_1").with_columns(
+        pl.col("bar_start").dt.convert_time_zone("America/New_York").alias("et")
+    )
+    bar = et.filter((pl.col("et").dt.date() == day) & (pl.col("et").dt.hour() == CLOSE_HOUR_ET))
+    by_ric = {r: float(v) for r, v in bar.select("ric", "value").iter_rows() if v == v}
+    return {n: by_ric[r] for n, r in rics.items() if r in by_ric}
+
+
 def _two_sided(bid: float | None, ask: float | None) -> bool:
     return bid is not None and ask is not None and 0 < bid <= ask
 
@@ -140,7 +158,10 @@ def quotes(frame: pl.DataFrame, day: date, closing: pl.DataFrame | None = None) 
     if frame.is_empty():
         return []
     keys = ["name", "expiry", "right", "strike", "ric"]
-    contracts = frame.group_by(keys).agg((pl.col("part") != "wings").any().alias("in_grid"))
+    wing = pl.col("part").is_in(WING_PARTS)
+    contracts = frame.group_by(keys).agg(
+        (~wing).any().alias("in_grid"), (pl.col("part") == "adjwings").all().alias("adjacent")
+    )
     on = frame.filter(pl.col("day") == day)
     wide_on = on.pivot(on="field", index="ric", values="value", aggregate_function="first")
     volume = (
@@ -173,6 +194,7 @@ def quotes(frame: pl.DataFrame, day: date, closing: pl.DataFrame | None = None) 
                 source="close bar" if use_bar else "daily",
                 daily_bid=daily[0],
                 daily_ask=daily[1],
+                adjacent_only=bool(row["adjacent"]),
             )
         )
     return out
@@ -202,7 +224,9 @@ def build(
     contracts: Iterable[Quote],
 ) -> Chain:
     priced = [price(c, day, spot, r, q) for c in contracts if c.name == name and c.expiry > day]
-    return Chain(name, day, spot, r, q, tenors, priced)
+    kept = [p for p in priced if not p.quote.adjacent_only]
+    adjacent = [p for p in priced if p.quote.adjacent_only]
+    return Chain(name, day, spot, r, q, tenors, kept, adjacent)
 
 
 def nearest_delta(

@@ -39,6 +39,10 @@ WINGS = CACHE / "wings.parquet"
 DEPTH = CACHE / "depth.parquet"
 DEPTH_CLOSES = CACHE / "depth_closes.parquet"
 CLOSEBAR = CACHE / "closebar.parquet"
+# Phase 2's stage 0 (phase2/stage0.py) adds these for P1-4 and P1-7; each is written once.
+UNDERLYING_HOURLY = CACHE / "underlying_hourly.parquet"
+ADJWINGS = CACHE / "adjwings.parquet"
+ADJWINGS_CLOSEBAR = CACHE / "adjwings_closebar.parquet"
 CLOSE_FIELDS = ("BID", "ASK")
 
 BAR_FIELDS = ("TRDPRC_1", "HIGH_1", "LOW_1", "ACVOL_UNS")

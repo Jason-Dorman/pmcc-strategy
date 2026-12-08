@@ -66,6 +66,12 @@ accounts:  # SPEC §8
   core: 11000
   core_beta: 1.0
   equity_combined: 14000
+  allocations:  # Phase 2's capital amendment: (core, sleeve) splits of $14,000 (P1-3)
+    - [11000, 3000]
+    - [9000, 5000]
+    - [7000, 7000]
+    - [5000, 9000]
+    - [3000, 11000]
 
 stress:  # SPEC §7: (price move, vol-point shift)
   shocks:
@@ -77,6 +83,12 @@ stress:  # SPEC §7: (price move, vol-point shift)
     - [0.05, -2]
     - [0.10, -3]
     - [0.20, -2]
+  term_shocks:  # Phase 2 SPEC §2, P1-6: (label, price move, front vol points, back vol points)
+    - [crash_term, -0.20, 25, 10]
+    - [front_event, 0.0, 10, 0]
+    - [back_rise, 0.0, 0, 5]
+    - [front_relief, 0.0, -10, 0]
+    - [calm, 0.0, -5, -2]
   vol_floor: 0.01
   market_moves: [-0.10, -0.20, -0.30]
 

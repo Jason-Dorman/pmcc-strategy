@@ -7,7 +7,7 @@ grid. Contracts ORD already holds over the same days are counted as reused, not 
 
 import bisect
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import cache
@@ -226,6 +226,30 @@ def stage_needs(
     return Needs(found, len(pairs), count, len(months))
 
 
+def step_class(days: int, cfg: Mapping[str, Any]) -> str:
+    """near, mid or far: which measured strike grid a contract `days` out is listed on."""
+    s = cfg["steps"]
+    if days >= int(s["far_from_days"]):
+        return "far"
+    return "mid" if days >= int(s["mid_from_days"]) else "near"
+
+
+def api_calls(groups: Iterable[int], misses: float, batch: int) -> int:
+    """One call per batch of up to `batch` RICs that share a request window, plus one solo call
+    for each RIC that doesn't answer (stage 0 measured both: 828 RICs in 207 asks of four, 162
+    misses, 369 calls). `groups` are the RIC counts that can share a window: one name's
+    contracts of one expiry."""
+    return sum(math.ceil(n / batch) for n in groups) + round(misses)
+
+
+def window_groups(contracts: Iterable[Contract]) -> list[int]:
+    """RICs per (name, expiry): a batch shares one window, from first need to expiry."""
+    counts: dict[tuple[str, date], int] = {}
+    for k in contracts:
+        counts[k.name, k.expiry] = counts.get((k.name, k.expiry), 0) + 1
+    return list(counts.values())
+
+
 def _strikes(
     stage: Stage,
     name: str,
@@ -241,8 +265,7 @@ def _strikes(
     v = cfg["vol"]
     sigma = realized_vol(c.adjusted, i, int(v["sessions"]), float(v["floor"]))
     days = (expiry - day).days
-    s = cfg["steps"]
-    step = float(s["far" if days >= int(s["far_from_days"]) else "near"][name][which])
+    step = float(cfg["steps"][step_class(days, cfg)][name][which])
     out: list[Contract] = []
     for right, z in stage.bands.items():
         for k in band(c.close[i], sigma, days, z, step, stage.min_steps):
@@ -263,6 +286,8 @@ class Estimate:
     reused: int
     requests_low: int
     requests_high: int
+    calls_low: int
+    calls_high: int
     contract_sessions: int
     rows: int
     megabytes: float
@@ -321,6 +346,20 @@ def estimate(
     cs = contract_sessions(asked_fine, all_sessions)
     rows = round(cs * cal.rows_per_contract_session)
     secs = p["seconds_per_ric"]
+    batch, miss = int(p["batch"]), p["miss_rate"]
+    fine_misses = sum(
+        float(miss[step_class((k.expiry - d).days, cfg)]) for k, d in asked_fine.items()
+    )
+    # The measured route asks each month's step in calls of a few RICs, then listed strikes.
+    disc_calls = fine.months * len(stage.bands)
+    coarse_misses = float(miss["near"]) * len(asked_coarse)
+    measured_calls = api_calls(window_groups(asked_coarse), coarse_misses, batch) + disc_calls
+    outright_calls = api_calls(window_groups(asked_fine), fine_misses, batch)
+    calls = (
+        (measured_calls, outright_calls)
+        if measured <= outright
+        else (outright_calls, measured_calls)
+    )
     return Estimate(
         stage=stage.key,
         purpose=stage.purpose,
@@ -332,6 +371,8 @@ def estimate(
         reused=len(again_fine),
         requests_low=low,
         requests_high=high,
+        calls_low=calls[0],
+        calls_high=calls[1],
         contract_sessions=cs,
         rows=rows,
         megabytes=rows * cal.bytes_per_row / 1e6,

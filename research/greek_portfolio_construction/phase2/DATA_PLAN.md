@@ -3,10 +3,12 @@
 This file covers what the existing caches already hold for Phase 2, what is missing, and what it
 would take to fetch the rest. The protocol is `SPEC.md`.
 
-- **No pull beyond stage 0 runs until the PO approves this plan (GP-14).**
+- **Stage 0 ran on 2026-12-08 (GP-14), through `just gpc2-pull`. No pull beyond it runs until the
+  PO approves step 1 of §3.5.**
 - Every figure below comes from two commands, which read the caches only:
   - `just gpc2 coverage` writes `results/coverage_*.csv`;
-  - `just gpc2 plan` writes `results/acquisition_plan.csv`.
+  - `just gpc2 plan` writes `results/acquisition_plan.csv`, using stage 0's measured steps and
+    miss rates.
 
 ## 1. What the caches hold
 
@@ -85,6 +87,9 @@ hourly bars.
 - They serve the hourly equivalents A1h and A4h and their reconciliation with the daily
   adaptations (`SPEC.md` §3.6).
 - None of Group A's names has hourly option history.
+- **LSEG keeps hourly bars for only about the last 9 to 12 months** (stage 0, `DATA_QUALITY.md`
+  §1.1), for options and underlyings alike. No pull can bring back hourly history for 2018 to
+  2025.
 
 ## 2. Coverage by structure
 
@@ -123,7 +128,16 @@ hours on 2026-12-04 (~0.1 s a RIC).
 - **Steps.** Each name's strike step is measured per month before its band is asked.
   - The estimate's low end assumes the coarse step plus that measurement; its high end asks the
     fine grid outright.
-  - The steps assumed are in `config.yaml`. Stage 0 measures the real ones.
+  - The steps are in `config.yaml`, in three classes by days to expiry: near (under 60), mid (60
+    to 150) and far (150 and over). Stage 0 confirmed the near steps and found that the mid class
+    lists whole dollars only (`DATA_QUALITY.md` §1.2).
+- **API calls, not just RICs.** A call carries up to 25 RICs that share one request window, which
+  means one name's contracts of one expiry. A RIC that doesn't answer in its batch is asked again
+  alone. So calls = Σ over (name, expiry) of ⌈RICs ÷ 25⌉, plus one per miss, plus the step
+  measurement's small calls. The miss rates are stage 0's: 1% near, 5% mid, 55% far (the far
+  rate is an upper bound).
+- **Spin-offs.** T's and PFE's contracts alive on the ex-date are asked under the adjusted roots
+  T1 and PFE1, which hold their whole history (`DATA_QUALITY.md` §1.3).
 - **Fields:** ORD's: `BID`, `ASK`, `MID_PRICE`, `TRDPRC_1`, `OPINT_1`, `IMP_VOLT`, `DELTA`.
 - **Storage:** the gitignored `data_cache/gpc2/`, a file per stage and year. Files are never
   overwritten, and a rerun resumes. An outage aborts and writes nothing for the part in progress
@@ -131,45 +145,54 @@ hours on 2026-12-04 (~0.1 s a RIC).
 - **Reuse.** A contract ORD or CORP already holds over the days needed is read from their cache,
   not asked again.
 
-### 3.2 Stage 0: probes and Phase 1's corrections (about 1,250 RICs, 1 to 4 minutes)
+### 3.2 Stage 0: done (2026-12-08)
 
-| Part | Asks | RICs | Why |
-| --- | --- | ---: | --- |
-| 0a Hourly depth | One ATM monthly on SPY and on F, hourly, on one session of 2018, 2020, 2022, 2024, 2025 and 2026 | ~25 | How far back the hourly equivalents (`SPEC.md` §3.6) could run |
-| 0b Listings and steps | For each name in W7, Q90, L180 and LEAP, and each year: the first week's weekly, the third monthly, the ~180 and the LEAP, at the money and one fine step either side; SOFI's first listings from June 2021 | ~750 | Whether 2018's weeklies and LEAPS exist for these names, the real strike steps, and SOFI's start |
-| 0c Corporate actions | T's contracts across 2022-04-08 and PFE's across 2020-11-13: the adjusted roots and the new standard ones | ~40 | `SPEC.md` §5.4's rule |
-| 0d Phase 1, P1-4 | Each Phase 1 name's hourly bars on `D` = 2026-12-07, in its kept spelling | ~35 | Timestamp reconciliation |
-| 0e Phase 1, P1-7 | One and two strike steps beyond each S11 short, both sides, 34 names: daily on `D`, and the hourly bar for those found | ~400 | S12's adjacent wings |
+Stage 0 ran under GP-14: 1,146 distinct RICs in 546 API calls (1,430 RICs counting re-asks),
+237 seconds. What it found is in `DATA_QUALITY.md` §1.
 
-Stage 0's results go in `DATA_QUALITY.md`. They can change the stages below: a missing listing
-drops that stage's years for a name, and the measured steps replace the assumed ones. The
-estimate is then rerun.
+| Part | Asked | RICs | Answered | Calls | Used for |
+| --- | --- | ---: | ---: | ---: | --- |
+| 0a Hourly depth | One ATM call ~2 weeks out on SPY and on F, daily and hourly, 1 to 60 months back, with the underlying's hourly bars | 60 | 40 | 60 | §1.4: hourly stops 9 to 12 months back |
+| 0b Listings and steps | Four strikes of each stage's expiry, per name and sampled year, on the year's first session; SOFI from 2021-06-14 | 828 | 666 | 369 | `config.yaml`'s steps and miss rates |
+| 0c Corporate actions | T's contracts across its 2022-04-11 ex-date and PFE's across 2020-11-17, standard and adjusted roots | 24 | 24 | 2 | §3.1's spin-off rule |
+| 0d Phase 1, P1-4 | Each Phase 1 name's hourly bars on `D` = 2026-12-07 | 35 | 35 | 27 | Timestamp reconciliation |
+| 0e Phase 1, P1-7 | The first and second listed strikes beyond each S11 short, both sides, 34 names, daily on `D`, then the closing bar for those found | 199 | 146 | 88 | S12's adjacent wings |
+
+The estimate below is rerun with stage 0's steps and miss rates, and counts API calls beside the
+RIC requests.
 
 ### 3.3 Stages W7 to LEAP
 
-`results/acquisition_plan.csv`; the band and schedule of each are in `config.yaml`.
+`results/acquisition_plan.csv`; the band and schedule of each are in `config.yaml`. RIC requests
+and calls are given as (lower route, higher route): the step-measured route and the fine grid
+asked outright, whichever asks fewer RICs first.
 
-| Stage | Serves | Names | Decisions | Contracts | Already cached | RIC requests | Contract-days | Rows | MB |
+| Stage | Serves | Names | Decisions | Contracts | Already cached | RIC requests | API calls | Rows | MB |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| W7 | A1, A4 weekly shorts | 7 | 3,084 weeks | 38,289–43,506 | 1,272 | 41,028–42,234 | 203,094 | 1.6 M | 4.1 |
-| M30P | A2, A3, C1, C2 puts | 10 | 1,038 | 14,704–17,339 | 1,858 | 15,481–16,127 | 322,124 | 2.5 M | 6.6 |
-| M30C | A2, A5, B1, B2, C2 calls | 11 | 1,146 | 17,896–22,972 | 2,180 | 19,323–20,792 | 432,457 | 3.4 M | 8.8 |
-| Q90 | B1, B2 backs | 6 | 606 | 11,721–15,760 | 4 | 13,535–15,756 | 967,800 | 7.6 M | 19.7 |
-| H90 | D1 hedges | 1 | 36 quarters | 1,742 | 0 | 1,742–1,850 | 108,599 | 0.9 M | 2.2 |
-| L180 | A4 longs | 7 | 3,084 weeks | 2,826–6,866 | 0 | 4,971–6,866 | 875,827 | 6.9 M | 17.8 |
-| LEAP | A5, A6 longs | 7 | 714 | 564–1,343 | 0 | 762–1,343 | 486,802 | 3.8 M | 9.9 |
-| **All** | | | | **87,742–109,528** | **5,314** | **96,842–104,968** | **3.4 M** | **26.7 M** | **69.1** |
+| M30P | A2, A3, C1, C2 puts | 10 | 1,038 | 14,704–17,339 | 1,858 | 15,481–16,127 | 1,374–2,367 | 2.5 M | 6.6 |
+| M30C | A2, A5, B1, B2, C2 calls | 11 | 1,146 | 17,896–22,972 | 2,180 | 19,323–20,792 | 2,680–1,671 | 3.4 M | 8.8 |
+| Q90 | B1, B2 backs | 6 | 606 | 7,994–11,721 | 4 | 9,808–11,717 | 1,384–1,414 | 5.7 M | 14.7 |
+| H90 | D1 hedges | 1 | 36 quarters | 348–1,742 | 0 | 456–1,742 | 76–173 | 0.9 M | 2.2 |
+| L180 | A4 longs | 7 | 3,084 weeks | 2,826–6,866 | 0 | 4,971–6,866 | 1,460–4,520 | 6.9 M | 17.8 |
+| LEAP | A5, A6 longs | 7 | 714 | 564–1,343 | 0 | 762–1,343 | 141–826 | 3.8 M | 9.9 |
+| W7 | A1, A4 weekly shorts | 7 | 3,084 weeks | 38,289–43,506 | 1,272 | 41,028–42,234 | 4,902–3,603 | 1.6 M | 4.1 |
+| **All** | | | | **82,621–105,489** | **5,314** | **91,829–100,821** | **12,017–14,574** | **24.8 M** | **64.1** |
 
-- **Time:** 97 to 350 minutes at 0.06–0.2 s a RIC. ORD's measured rate (~0.1 s) gives about 2.8
-  hours.
-- **Storage:** about 70 MB of parquet, at ORD's measured 7.9 rows per contract-day and 2.6 bytes
+- **What changed from the first estimate (96,842–104,968 RICs):** Q90 and H90 now ask
+  whole-dollar strikes at ~90 days, as stage 0 found listed. Q90 shrinks by about a quarter, and
+  H90's step-measured route to 456 RICs. Everything else is unchanged; stage 0 confirmed W7's
+  weeklies exist for every name from 2018.
+- **Calls:** about 12,000 to 14,600 API calls for about 92,000 to 101,000 RICs. Where the
+  measured route asks fewer RICs but more calls (M30C, W7), it's because measuring each month's
+  step costs a few small calls.
+- **Time:** 92 to 336 minutes at 0.06–0.2 s a RIC. At ORD's ~0.1 s a RIC in batches, about 2.6
+  to 2.8 hours. Stage 0's small calls ran at 0.17 s a RIC.
+- **Storage:** about 64 MB of parquet, at ORD's measured 7.9 rows per contract-day and 2.6 bytes
   a row.
-- **W7 is the largest part (40%).** It is the original weekly wheel's and PMCC's shorts, on seven
-  names, every week for nine years. If the PO wants a smaller first pass, W7 can be cut to fewer
-  names, or its bands narrowed from z ±1.5 to ±1.0, which saves about a third. Either is a scope
-  change for the PO.
-- **Rows by length of holding:** the ~90-day and longer stages (Q90, L180, LEAP) are about 70% of
-  the rows but about a fifth of the requests, because each of their contracts is followed for
+- **W7 is the largest part (about 42%).** It is the original weekly wheel's and PMCC's shorts, on
+  seven names, every week for nine years. GP-14 keeps it in scope.
+- **Rows by length of holding:** the ~90-day and longer stages (Q90, L180, LEAP) are about two
+  thirds of the rows but a fifth of the requests, because each of their contracts is followed for
   months.
 
 ### 3.4 Stage T: top-ups found by the runs
@@ -178,32 +201,46 @@ Some contracts depend on the path:
 
 - a wheel's call must be at or above the cost basis, which after a fall can sit far above the
   band (INTC in 2024, SOFI in 2022);
-- a PMCC reset can need a strike the band didn't reach.
+- a PMCC reset can need a strike the band didn't reach;
+- B1r keeps its back call and rolls the front to the back's strike, which can sit outside M30C's
+  band (`SPEC.md` GP-20).
 
 The backtest stops at the first such decision with a "data gap" record. A stage T pull asks exactly
 those contracts, after its own `--plan-only` estimate, and the run resumes. Selection never sees
 anything after its decision; the top-up changes only what was fetched. The size is unknown until
 the runs, but it is expected to be in the hundreds, not thousands.
 
-### 3.5 Order and stopping points
+### 3.5 Order and stopping points (GP-14)
 
-1. Stage 0, with `DATA_QUALITY.md`'s first part and the rerun estimate.
-2. Phase 1's corrections (`SPEC.md` §2), from stage 0's 0d and 0e.
-3. M30P and M30C. These alone run A2, A3, C1 and C2, the most capital-accessible structures.
-4. Q90 and H90, for Groups B and D.
-5. LEAP and L180, for A4 to A6.
-6. W7, for A1 and A4's shorts.
-7. Stage T as the runs find gaps.
+Each step is its own approval: a `--plan-only` estimate first, then the pull, then the runs it
+supports. The PO can stop after any step. A structure whose data wasn't pulled is reported as not
+run, never estimated.
 
-Each step is shown as a `--plan-only` estimate first. The PO can stop after any step. A
-structure whose data wasn't pulled is reported as not run, never estimated.
+| Step | Stages | RIC requests | API calls | Rows | MB | Minutes | Then runs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | M30P, M30C, Q90, H90 | 45,068–50,378 | ~5,500–5,600 | 12.5 M | 32.3 | 45–168 | A0, A2, A3, B1, B2, C1, C2, D1, and the benchmarks |
+| 2 | L180, LEAP | 5,733–8,209 | 1,601–5,346 | 10.7 M | 27.7 | 6–27 | A5, A6 (with step 1's calls), A4's longs |
+| 3 | W7 | 41,028–42,234 | 3,603–4,902 | 1.6 M | 4.1 | 41–141 | A1, A4 |
+| 4 | T | hundreds | — | — | — | — | the decisions stopped at a data gap, including B1r |
+
+The full historical pull is not started until the PO approves step 1 separately.
+
+### 3.6 An hourly window, if the PO wants one
+
+The hourly equivalents can't span 2018 to 2026 (§1.4). The only hourly data that exists is about
+the last 9 to 12 months, and it likely rolls off a session at a time. A pull of Group A's weekly
+and ~180-day contracts since March 2026 would be roughly W7's and L180's rate for that span, about
+4,000 RICs, at eight hourly bars a session. That is a scale from the plan's per-year rate, not a
+computed estimate. It is not in the plan above. It is a
+question for the PO (`SPEC.md` GP-22).
 
 ## 4. Limits the pull won't remove
 
 - **Quote timing.** Daily bars carry the day's final bid and ask, which can come after the close
-  and be much wider (GP-06). Historical hourly quotes for expired contracts may not exist (stage
-  0a will say).
-  - So the natural level overstates the friction on some days.
+  and be much wider (GP-06). Hourly quotes exist only for about the last 9 to 12 months (§1.4), so
+  the historical runs can't use a 15:00 ET quote as Phase 1 did.
+  - Such a quote can be wider, stale or shifted, so neither the natural level nor the mid can be
+    assumed conservative on a given day (GP-13).
   - `DATA_QUALITY.md` compares the daily quotes' spreads with ORD's history and Phase 1's 15:00
     quotes.
 - **Not the NBBO.** LSEG's bid and ask are not proven to be the NBBO (LDG §4.14).

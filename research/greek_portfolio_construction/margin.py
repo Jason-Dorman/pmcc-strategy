@@ -17,6 +17,7 @@ from research.greek_portfolio_construction.structures import Family, Leg, Positi
 
 DEFINED = {
     Family.PMCC,
+    Family.PMCC_WEEKLY,
     Family.LONG_CALL,
     Family.CALENDAR,
     Family.DIAGONAL,
@@ -82,7 +83,7 @@ def defined_risk(pos: Position, cost: float) -> float:
         return width(pos, Right.PUT) - (-cost)
     if pos.family in (Family.CONDOR, Family.CONDOR_NARROW):
         return max(width(pos, Right.PUT), width(pos, Right.CALL)) - (-cost)
-    if pos.family in (Family.CALENDAR, Family.DIAGONAL, Family.PMCC):
+    if pos.family in (Family.CALENDAR, Family.DIAGONAL, Family.PMCC, Family.PMCC_WEEKLY):
         longs = [_q(leg)[1] for leg in pos.options if leg.qty > 0]
         shorts = [_q(leg)[1] for leg in pos.options if leg.qty < 0]
         gap = max(max(longs) - min(shorts), 0.0) * MULTIPLIER
@@ -99,7 +100,7 @@ def requirement(pos: Position, mkt: Market, cost: float, m: Margin, index: bool)
         if pos.family is Family.LONG_CALL and _long_months(pos.legs[0], mkt.day) > m.leaps_months:
             loan = (1 - m.leaps_requirement) * cost
         return Requirement(req, req, req - loan, loan, assign)
-    if pos.family in (Family.CSP, Family.WHEEL):
+    if pos.family in (Family.CSP, Family.WHEEL, Family.WHEEL_WEEKLY):
         leg = pos.legs[0]
         px = -cost / MULTIPLIER  # the credit per share, after commissions
         return Requirement(
@@ -158,7 +159,7 @@ def maintenance_after(
 ) -> float:
     """One unit's maintenance after the shock: naked shorts at the new price, stock at the house
     rate, long LEAPS at 75%, defined risk at its width or zero (paid in full)."""
-    if pos.family in (Family.CSP, Family.WHEEL, Family.STRANGLE):
+    if pos.family in (Family.CSP, Family.WHEEL, Family.WHEEL_WEEKLY, Family.STRANGLE):
         req = 0.0
         for leg in pos.options:
             right, k, expiry = _q(leg)

@@ -10,7 +10,7 @@ GROUP_CODES = {
     "potentially suitable at higher capital": "H",
     "structurally unsuitable": "U",
 }
-SIDS = [f"S{i:02d}" for i in range(1, 16)]
+SIDS = ["S01", "S02", "S03", "S03w", "S04", "S04w", *(f"S{i:02d}" for i in range(5, 16))]
 
 
 def table(headers: Sequence[str], rows: Sequence[Sequence[Any]]) -> str:
@@ -186,7 +186,139 @@ def _median(rows: list[dict[str, Any]], key: str) -> float | None:
     return round(statistics.median(xs), 2) if xs else None
 
 
-def render(facts: list[str], under: list[dict[str, Any]], screen: list[dict[str, Any]]) -> str:
+def reconciliation_table(positions: list[dict[str, Any]]) -> str:
+    """P1-1: rows where maximum loss, stress loss and collateral don't tie, by structure."""
+    head = ["ID", "Rows", "Req ≠ max loss (defined risk)", "Stress > max loss", "CSP req off"]
+    body: list[list[Any]] = []
+    for sid in SIDS:
+        rows = [r for r in positions if r["sid"] == sid and "recon_breaks" in r]
+        if not rows:
+            continue
+        body.append(
+            [
+                sid,
+                len(rows),
+                sum(r["recon_defined_req_eq_max_loss"] is False for r in rows),
+                sum(r["recon_stress_within_max_loss"] is False for r in rows),
+                sum(r["recon_csp_req_eq_strike_less_premium"] is False for r in rows),
+            ]
+        )
+    return table(head, body)
+
+
+def breaks_list(positions: list[dict[str, Any]]) -> str:
+    rows = [r for r in positions if r.get("recon_breaks")]
+    body = [
+        [
+            r["name"],
+            r["sid"],
+            r["recon_breaks"],
+            r["max_loss_theoretical"],
+            r["stress_loss"],
+            r["requirement_b"],
+        ]
+        for r in rows
+    ]
+    head = ["Name", "ID", "Breaks", "Max loss", "Stress loss", "Requirement (B)"]
+    return table(head, body) if body else "No row breaks a check."
+
+
+def allocation_table(
+    screen: list[dict[str, Any]], allocations: Sequence[tuple[float, float]]
+) -> str:
+    """P1-3: names where one unit fits, per structure, at each (core, sleeve) split."""
+    tags = [f"alloc_{c / 1000:g}_{s / 1000:g}" for c, s in allocations]
+    head = [
+        "ID",
+        *(f"{c / 1000:g}k/{s / 1000:g}k {k}" for c, s in allocations for k in ("A/B", "C")),
+    ]
+    body: list[list[Any]] = []
+    for sid in SIDS:
+        rows = [r for r in screen if r["sid"] == sid and f"{tags[0]}_ab" in r]
+        if not rows:
+            continue
+        cells = [sum(bool(r[f"{t}_{k}"]) for r in rows) for t in tags for k in ("ab", "c")]
+        body.append([sid, *cells])
+    return table(head, body)
+
+
+def timestamp_table(stamps: list[dict[str, Any]]) -> str:
+    head = [
+        "Name",
+        "Daily close",
+        "15:00 bar last trade",
+        "Diff %",
+        "Median |ΔIV| pts",
+        "Max |ΔIV| pts",
+        "Median |ΔΔ|",
+        "Max |ΔΔ|",
+    ]
+    body = [
+        [
+            r["name"],
+            r["daily_close"],
+            r["hour_last_trade"],
+            r["diff_pct"],
+            r["iv_change_median_pts"],
+            r["iv_change_max_pts"],
+            r["delta_change_median"],
+            r["delta_change_max"],
+        ]
+        for r in stamps
+    ]
+    return table(head, body)
+
+
+def adjacent_sides(
+    positions: list[dict[str, Any]], first: dict[tuple[str, str, float], float]
+) -> tuple[int, int, int]:
+    """S12's sides whose wing is the probe's first listed strike beyond the short (P1-7): (adjacent,
+    not adjacent, short not probed). `first` maps (name, right, short) to that strike."""
+    counts = [0, 0, 0]
+    for r in positions:
+        if r["sid"] != "S12" or not r.get("legs"):
+            continue
+        legs = [leg.split() for leg in r["legs"].split("; ")]
+        for right in ("P", "C"):
+            short = next(float(x[3]) for x in legs if x[1] == right and x[0].startswith("-"))
+            wing = next(float(x[3]) for x in legs if x[1] == right and x[0].startswith("+"))
+            f = first.get((r["name"], right, short))
+            counts[2 if f is None else 0 if f == wing else 1] += 1
+    return counts[0], counts[1], counts[2]
+
+
+def condor_wings(
+    positions: list[dict[str, Any]], first: dict[tuple[str, str, float], float] | None = None
+) -> str:
+    """P1-7: S11 against S12 per name, and whether S12's wings are the adjacent listed strikes."""
+    legs = {(r["name"], r["sid"]): r.get("legs") for r in positions}
+    names = sorted({n for n, s in legs if s == "S11"})
+    same = [
+        n for n in names if legs.get((n, "S11")) and legs.get((n, "S11")) == legs.get((n, "S12"))
+    ]
+    text = (
+        f"S11 and S12 both built for {sum(bool(legs.get((n, 'S12'))) for n in names)} names; "
+        f"identical legs in {len(same)}" + (f" ({', '.join(same)})" if same else "") + "."
+    )
+    if first:
+        adj, off, unprobed = adjacent_sides(positions, first)
+        text += (
+            f" S12's wing is the adjacent listed strike on {adj} sides, not on {off}; {unprobed} "
+            "sides have a short the probe didn't ask about. Where the legs are identical, S11's "
+            "next z-level strike already is the adjacent listed strike."
+        )
+    return text
+
+
+def render(
+    facts: list[str],
+    under: list[dict[str, Any]],
+    screen: list[dict[str, Any]],
+    positions: list[dict[str, Any]] | None = None,
+    stamps: list[dict[str, Any]] | None = None,
+    cfg: Any = None,
+    first: dict[tuple[str, str, float], float] | None = None,
+) -> str:
     names = [r["name"] for r in under]
     parts = [
         "# GPC-01 Phase 1: generated summary",
@@ -200,4 +332,24 @@ def render(facts: list[str], under: list[dict[str, Any]], screen: list[dict[str,
         "## Families\n\n" + family_table(screen),
         "## Scenario C: collateral stress\n\n" + collateral_table(screen),
     ]
+    if positions is not None:
+        parts += [
+            "## Reconciliation: maximum loss, stress loss and collateral (P1-1)\n\n"
+            + reconciliation_table(positions)
+            + "\n\n"
+            + breaks_list(positions),
+            "## Adjacent condor wings (P1-7)\n\n" + condor_wings(positions, first),
+        ]
+    if cfg is not None:
+        parts.append(
+            "## One unit's fit at each core/sleeve split (P1-2, P1-3)\n\n"
+            "Names where one unit fits. A/B: the sleeve covers the requirement and an early "
+            "assignment's cash. C: initial buying power covers opening it and maintenance excess "
+            "covers holding it.\n\n" + allocation_table(screen, cfg.accounts.allocations)
+        )
+    if stamps is not None:
+        parts.append(
+            "## Option quotes against the underlying's same-hour trade (P1-4)\n\n"
+            + timestamp_table(stamps)
+        )
     return "\n\n".join(parts) + "\n"

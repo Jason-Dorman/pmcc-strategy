@@ -3,13 +3,20 @@
 - `coverage`: what the existing caches cover (DATA_PLAN §1, §2) → `results/coverage_*.csv`.
 - `plan`: the acquisition estimate for each pull stage (DATA_PLAN §3) →
   `results/acquisition_plan.csv`.
+- `stage0`: the one command here that contacts LSEG: stage 0's bounded probes and Phase 1's
+  correction data (DATA_PLAN §3.2; PO, GP-14), `--plan-only` first.
 """
 
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
+from typing import Annotated
+from zoneinfo import ZoneInfo
 
 import polars as pl
 import typer
+
+from research.conditional_option_risk_pricing.data_acquisition import SessionKind
 
 RESULTS = Path(__file__).resolve().parent / "results"
 YEARS = range(2018, 2027)
@@ -39,16 +46,56 @@ def coverage() -> None:
 
 @app.command()
 def plan() -> None:
-    """The acquisition estimate per stage: contracts, reuse, requests, rows, storage, time."""
+    """The acquisition estimate per stage: contracts, reuse, RIC requests, API calls, rows,
+    storage, time."""
     from research.greek_portfolio_construction.phase2 import plan as pn
 
     rows = [asdict(e) for e in pn.run()]
     frame = pl.DataFrame(rows).with_columns(pl.col(pl.Float64).round(1))
     _write(frame, "acquisition_plan.csv")
     total = frame.select(
-        pl.col("requests_low", "requests_high", "rows", "megabytes", "minutes_low", "minutes_high")
+        pl.col(
+            "requests_low",
+            "requests_high",
+            "calls_low",
+            "calls_high",
+            "rows",
+            "megabytes",
+            "minutes_low",
+            "minutes_high",
+        )
     ).sum()
     typer.echo(f"total: {total.to_dicts()[0]}")
+
+
+@app.command()
+def stage0(
+    plan_only: Annotated[bool, typer.Option("--plan-only", help="Print the estimate.")] = False,
+    session: Annotated[SessionKind, typer.Option(help="auto, platform or desktop.")] = (
+        SessionKind.AUTO
+    ),
+) -> None:
+    """Stage 0 into data_cache/gpc2/stage0/ and data_cache/gpc/ (never overwriting)."""
+    import logging
+
+    import structlog
+
+    from research.greek_portfolio_construction.phase2 import stage0 as s0
+
+    today = datetime.now(ZoneInfo("America/New_York")).date()
+    parts = s0.estimate(today)
+    n = sum(parts.values())
+    typer.echo(f"plan: about {n} RICs left {parts}; ~{n * 0.06 / 60:.0f} to {n * 0.2 / 60:.0f} min")
+    if plan_only or n == 0:
+        return
+    structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.ERROR))
+    from research.ftg_data_probe.probe import open_session, session_kind
+
+    with open_session(session_kind(session)) as provider:
+        tally = s0.pull(provider, today, s0.STAGE0 / "tally.json")
+    typer.echo(f"stage 0 complete: {tally.calls} API calls carrying {tally.rics} RICs")
+    for part, got in tally.by_part.items():
+        typer.echo(f"  {part}: {got}")
 
 
 if __name__ == "__main__":

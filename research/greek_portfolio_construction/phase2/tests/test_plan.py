@@ -93,3 +93,26 @@ def test_contract_sessions_count_from_need_to_expiry() -> None:
     s = weekdays(date(2022, 1, 3), date(2022, 1, 31))
     k = Contract("F", date(2022, 1, 21), "C", 20.0)
     assert p.contract_sessions({k: date(2022, 1, 17)}, s) == 5
+
+
+def test_step_class_follows_days_to_expiry() -> None:
+    cfg = {"steps": {"mid_from_days": 60, "far_from_days": 150}}
+    assert [p.step_class(d, cfg) for d in (7, 59, 60, 149, 150, 400)] == [
+        "near",
+        "near",
+        "mid",
+        "mid",
+        "far",
+        "far",
+    ]
+
+
+def test_api_calls_are_batches_plus_one_solo_call_per_miss() -> None:
+    assert p.api_calls([4] * 207, 162, 4) == 207 + 162  # stage 0's listings: asks of four
+    assert p.api_calls([30, 10], 2.4, 25) == 2 + 1 + 2
+
+
+def test_a_batch_shares_one_window_so_it_never_spans_expiries() -> None:
+    e1, e2 = date(2024, 1, 19), date(2024, 2, 16)
+    ks = [Contract("F", e1, "P", k) for k in (11.0, 11.5)] + [Contract("F", e2, "P", 11.0)]
+    assert sorted(p.window_groups(ks)) == [1, 2]

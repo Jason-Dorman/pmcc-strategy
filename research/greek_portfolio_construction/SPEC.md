@@ -99,6 +99,15 @@ An outage aborts the pull and writes nothing for the part in progress. The pull 
 8. **Closing bar (GP-06):** every contract kept by parts 4 to 6, its hourly `BID` and `ASK` on
    `D`.
 
+Phase 2's stage 0 (`phase2/stage0.py`, `just gpc2-pull`; PO, GP-14) added two parts to the same
+cache, for the corrections in GP-21:
+
+- **Underlying hourly (P1-4):** each name's hourly `TRDPRC_1` on `D`, in its kept spelling
+  (`underlying_hourly.parquet`).
+- **Adjacent wings (P1-7):** the first and second listed strikes beyond each S11 short, both
+  sides, daily on `D` and the closing bar (`adjwings.parquet`, `adjwings_closebar.parquet`).
+  Only S12's wings use them; every other structure and measure is built from parts 4 to 8.
+
 **The snapshot session `D`** is the last NYSE session before the pull's run date. Option fields are
 `BID`, `ASK`, `MID_PRICE`, `TRDPRC_1`, `OPINT_1`, `IMP_VOLT`, `DELTA` and, if part 1 allows,
 `ACVOL_UNS`. They are daily bars from `D − 8` calendar days to `D`.
@@ -160,7 +169,9 @@ monthly expiries can't land on all of them.
 - **Model:** Black-Scholes-Merton with a continuous dividend yield, European. American early
   exercise is ignored, and this is labelled wherever it matters (deep-ITM puts, short calls before
   an ex-dividend date).
-- **Inputs:** `S` is the close on `D`. `τ` is calendar days ÷ 365. `r` is the 3-month T-bill on
+- **Inputs:** `S` is the underlying's last trade in the 15:00 ET hourly bar on `D`, the same hour
+  as the option quotes (GP-21, P1-4). The daily close is used only where that bar is missing, and
+  `results/timestamp_reconciliation.csv` reports what the change moves. `τ` is calendar days ÷ 365. `r` is the 3-month T-bill on
   the cache's last day. `q` is the trailing 12-month gross dividends ÷ `S` (XSP uses SPY's).
 - **Implied vol:** each leg's IV is solved from its mid by bisection. A mid outside the model's
   no-arbitrage bounds leaves the IV unsolved; LSEG's `IMP_VOLT` is then used and marked as the
@@ -187,16 +198,18 @@ the farther OTM contract. Every short leg's strike must differ from its long leg
 | --- | --- | --- |
 | S01 | Cash-secured put | short T30 put Δ≈0.30 |
 | S02 | Covered call | 100 shares, short T30 call Δ≈0.30 |
-| S03 | Wheel | S01's put; on assignment, 100 shares at its strike and S02's call. Capital is the larger of the two phases'; Greeks are reported for the put phase, and S02 shows the call phase |
-| S04 | Baseline PMCC | long LEAP call Δ≈0.80 (T180 if there's no LEAP), short T30 call Δ≈0.30, short strike above long strike |
+| S03 | 30-day wheel | S01's put; on assignment, 100 shares at its strike and S02's call. Capital is the larger of the two phases'; Greeks are reported for the put phase, and S02 shows the call phase |
+| S03w | Weekly wheel | the original wheel's opening leg: short T7 put Δ≈0.30; its call phase, a T7 call Δ≈0.30 at or above the cost basis, is in the note (W-P3, W-C3; GP-21) |
+| S04 | 30-day PMCC | long LEAP call Δ≈0.80 (T180 if there's no LEAP), short T30 call Δ≈0.30, short strike above long strike |
+| S04w | Weekly PMCC | the original PMCC: long T180 call Δ≈0.80, short T7 call Δ≈0.30, short strike above long strike (E-L2, E-L3, E-S3; GP-21) |
 | S05 | Long ITM call | long LEAP call Δ≈0.80 (T180 if there's no LEAP) |
 | S06 | Calendar | short T30 call and long T90 call at the same strike: the common strike nearest `S` |
 | S07 | Diagonal | long T90 call Δ≈0.70, short T30 call Δ≈0.30 |
 | S08 | Debit spread | bull call spread, T30: long Δ≈0.50, short Δ≈0.30 |
 | S09 | Credit spread | bull put spread, T30: short Δ≈0.30, long Δ≈0.16 |
 | S10 | Credit spread, narrow | S09's short put, long at the nearest lower listed strike from the wings |
-| S11 | Iron condor | T30: short put and call Δ≈0.20 (among strikes with a z-level strike beyond them), long put and call at that next z-level strike out (§4.3) |
-| S12 | Iron condor, narrow | S11's shorts, longs at the nearest listed strike out from the wings |
+| S11 | Iron condor | T30: short put and call Δ≈0.20 (among strikes with a z-level strike beyond them, never a contract asked only as an adjacent wing), long put and call at that next z-level strike out (§4.3) |
+| S12 | Iron condor, narrow | S11's shorts, longs at the nearest listed strike out, from the wings and the adjacent wings (§4.2; GP-21) |
 | S13 | Short strangle | T30: short put and call Δ≈0.20 (undefined risk; scenarios B and C only) |
 | S14 | Long straddle | T30: long call and put at the common strike nearest `S` |
 | S15 | Portfolio hedge | bear put spread, T90: long Δ≈0.30, short Δ≈0.16; broad-market names only (SPY, QQQ, IWM, DIA, XSP) |
@@ -214,6 +227,18 @@ the core portfolio's crash insurance.
   are valued by BSM at the shifted IV. IVs are floored at 1%. The stress loss is the worst P&L
   across the grid. The unchanged case is there because long premium (straddles, long calls,
   debit spreads) loses most when nothing moves. These are illustrative stresses, not probabilities.
+- **Front and back shocks (GP-21, P1-6):** a position with legs in more than one expiry (S04,
+  S04w, S06, S07) also takes shocks that move its front expiry's IV and its later expiries' IV
+  apart. Each is (price move; front, back vol points): `crash_term` (−20%; +25, +10),
+  `front_event` (0; +10, 0), `back_rise` (0; 0, +5), `front_relief` (0; −10, 0) and `calm`
+  (0; −5, −2). They are valued like the others and count in the worst stress.
+- **Reconciliation (GP-21, P1-1):** each position reports its maximum theoretical loss, its stress
+  loss and its requirement side by side, with three checks: a defined-risk position's
+  requirement equals its maximum loss; the stress loss doesn't exceed the maximum loss; a
+  cash-secured put's requirement is (strike − premium) × 100 plus commission. A row that fails a
+  check is listed in `summary.md`, not hidden. For positions with American shorts or legs in more
+  than one expiry, the maximum loss is the option payoff at the first short expiry; it excludes
+  assignment, financing, legging and forced liquidation, and the row says so.
 - **Scenario grid (`position_scenarios.csv`):** P&L, delta, gamma, theta and vega at price moves
   of −20%, −10%, −5%, 0, +5%, +10% and +20%, at vol shifts of −5, 0 and +10 points, and at 0 and 7
   days and at the first short expiry. It covers eight representative names, one or two per class:
@@ -242,6 +267,10 @@ may be higher, and the account's options approval level is not yet known, so eve
   - A position fits B when its requirement fits the sleeve **and** an assignment can't force a
     debit beyond the sleeve's cash: a put's strike × 100 must not exceed the sleeve. XSP's puts
     are cash-settled and deliver no shares, so the rule doesn't bind them.
+  - The same assignment rule applies in A (GP-21, P1-2). A position whose requirement fits the
+    sleeve but whose assignment cash doesn't is flagged `fits_a_temp_debit` or
+    `fits_b_temp_debit`: it fits only if the account can carry a temporary debit until the
+    shares are sold or the long leg is exercised.
   - FINRA's $2,000 margin-account minimum is met.
 - **C — B plus borrowing against the illustrative core portfolio:**
   - The core portfolio is $11,000 of marginable, fully paid securities with beta 1.0 to SPY
@@ -250,8 +279,12 @@ may be higher, and the account's options approval level is not yet known, so eve
     only) in C. A long option of more than 9 months needs 75% of its cost in C.
   - Maintenance is 30% of long stock (Schwab's common house rate; FINRA's minimum is 25%).
   - Margin interest is 11.5% a year on any debit (illustrative).
-  - The capacity for option requirements is the excess equity:
-    `14,000 − 0.30 × 11,000 = 10,700`.
+  - Opening a position uses initial buying power: `14,000 − 0.50 × 11,000 = 8,500` (Reg T on the
+    core). Holding it uses maintenance excess: `14,000 − 0.30 × 11,000 = 10,700`. A position
+    fits C when its requirement fits the first and its maintenance on `D` fits the second (GP-21,
+    P1-3).
+  - Every fit is also reported at the five core/sleeve splits of Phase 2's capital amendment:
+    $11,000/$3,000, $9,000/$5,000, $7,000/$7,000, $5,000/$9,000 and $3,000/$11,000.
   - For each structure, C reports one unit, and the units the $3,000 sleeve would carry at Reg T
     requirements ("levered units"). Both are stressed with the core portfolio falling −10%, −20%
     and −30% alongside the structure's underlying, moved by beta × the market move with §7's vol
@@ -272,8 +305,9 @@ Each (underlying, structure) row is put in one group, with its reason written be
 grouping, not a score: no row is dropped from the record.
 
 1. **Structurally unsuitable under the examined configurations:** a leg has no two-sided quote on
-   `D`, or one unit's requirement exceeds every scenario (A: $3,000; B: the sleeve, with the
-   assignment rule; C: the $10,700 excess equity).
+   `D`, or one unit's requirement exceeds every scenario (A and B: the $3,000 sleeve, with the
+   assignment rule; C: $8,500 of initial buying power to open, $10,700 of maintenance excess to
+   hold).
 2. **Potentially suitable at higher capital:** one unit fits only C's borrowing capacity, not the
    $3,000 sleeve in A or B.
 3. **Worth investigating with additional evidence:** one unit fits A or B, but the liquidity or the
@@ -294,8 +328,9 @@ The thresholds of 100 contracts and 25% sort rows into groups. They are not qual
 - `just gpc-pull --plan-only` gives the estimate; `just gpc-pull` fetches the snapshot into
   `data_cache/gpc/`.
 - `just gpc run` works from the caches only. It writes `results/underlyings.csv`,
-  `results/positions.csv`, `results/position_scenarios.csv`, `results/screen.csv` and
-  `results/summary.md`, the tables the four documents quote.
+  `results/positions.csv`, `results/position_scenarios.csv`, `results/screen.csv`,
+  `results/timestamp_reconciliation.csv` and `results/summary.md`, the tables the four documents
+  quote.
 
 ## Decisions
 
@@ -383,3 +418,52 @@ documents discuss every family's group, and the evidence stays in `screen.csv`.
 - **Effect:** neither change moved a row between groups, because the groups depend on A or B
   fitting and A was unchanged. Long-premium stress figures and minimum account sizes rose.
   XSP's spreads now fit B.
+
+### GP-21 · Phase 1 corrections (Phase 2 SPEC §2, P1-1 to P1-8) · PO (2026-12-08, GP-14)
+
+- **Seen:** Phase 2's mandate §1 and the PO's GP-14, which approved stage 0 and asked for the
+  corrections before any Phase 2 outcome is observed.
+- **Found:**
+  - Maximum loss, stress loss and collateral were reported apart, never tied to each other.
+  - The assignment rule bound B only, so a $400 spread on a $600 name fit A but not B.
+  - C used the $10,700 maintenance excess to open positions, where Reg T opens against initial
+    buying power.
+  - Option quotes from the 15:00 ET bar were solved against the underlying's 16:00 close.
+  - S03 and S04 were 30-day variants, not the original weekly wheel and PMCC.
+  - Every vol shock was parallel, so a calendar's front and back moved together.
+  - S12 had no adjacent strikes to use, and matched S11 in 14 names.
+- **Changed:**
+  - §7 adds the reconciliation checks and the front and back shocks (P1-1, P1-6).
+  - §8 applies the assignment rule in A as in B, with temporary-debit flags, and splits C into
+    opening and holding capacity, at five core/sleeve splits (P1-2, P1-3).
+  - §6.1 solves IVs against the 15:00 ET bar's last trade (P1-4).
+  - §6.2 renames S03 and S04 and adds S03w and S04w (P1-5).
+  - §4.2 adds stage 0's adjacent wings. Only S12's wing search sees them: every other structure
+    and every underlying measure uses Phase 1's contracts, and a contract asked only as an
+    adjacent wing is never a condor short (P1-7).
+  - `just gpc run` was rerun and the four documents updated (P1-8).
+- **Effect:**
+  - 135 of the 495 earlier rows changed group. 122 defined-risk rows (S09–S12 credit spreads and
+    condors, S15 hedges) moved from E or I to H: their requirement fits the sleeve, but an early
+    assignment's cash doesn't, now in A as well as B. 11 of them had been E. 13 rows moved from H
+    to U: one unit needs $8,560 to $10,669, above $8,500 but within the old $10,700.
+  - S03w and S04w add 70 rows: S03w 3 E, 1 I, 27 H, 4 U; S04w 1 E, 21 I, 8 H, 5 U.
+  - Groups now: 65 E, 161 I, 292 H, 47 U (565 rows, against 72, 250, 148 and 25 of 495).
+  - P1-4 moved prices by at most 0.09% (KRE) and median IVs by at most 0.2 vol points; no row
+    changed group because of it.
+  - P1-7: S12's wing is the adjacent listed strike on all 68 sides. Of the 14 names where S12
+    matched S11, 13 still match: there S11's next z-level strike already is the adjacent listed
+    strike. XLY was a real gap, now filled: S12 is 113/112 on the puts and 122/123 on the calls,
+    where S11 is 113/110 and 122/125. Every other row keeps Phase 1's legs; only S12's differ, in
+    SPY, XLK, XLV, XLY, SMH and WMT.
+  - P1-1: 12 rows fail a check, listed in `summary.md`.
+    - **Quotes, 3 rows.** XLI and XLY S10 have a mid credit larger than their width, and WMT S12
+      takes $93 on its $1 widths. At the natural price each is a debit: the mids don't hold
+      together, and a mid fill there isn't credible.
+    - **Model, 6 rows.** EEM S08, XLF and XLV S10, XLE S12, and T S11 and S12 lose $1 to $8 more
+      than their maximum loss in a day-after shock. Each leg keeps its own IV, so the model can
+      value a spread beyond its width before expiry.
+    - **Calendars, 3 rows.** TLT, PFE and VZ S06 lose $6 to $14 more than their debit at the
+      front expiry after the +20% shock. These names yield 4% to 6%, and the European model
+      values the deep-ITM back call below intrinsic, where an American call can't fall. The front
+      and back shocks don't break the bound on any row.

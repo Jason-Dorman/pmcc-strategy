@@ -26,6 +26,7 @@ from research.greek_portfolio_construction.targets import choose_tenors
 from research.greek_portfolio_construction.universe import BY_TICKER, MARKET, NAMES
 
 RESULTS = Path(__file__).resolve().parent / "results"
+ORDER = {n.ticker: i for i, n in enumerate(NAMES)}  # the universe's order, for stable tables
 
 
 @final
@@ -43,6 +44,7 @@ class Snapshot:
     listed: dict[str, list[date]]
     depth: dict[str, dict[str, bool]]
     volume_carried: bool
+    hour_spots: dict[str, float]  # the 15:00 ET bar's last trade (P1-4)
 
 
 def _side(path: Path) -> dict[str, Any]:
@@ -70,8 +72,9 @@ def load_snapshot() -> Snapshot:
     day = date.fromisoformat(side["snapshot_day"])
     bars = pl.read_parquet(p.BARS)
     rics = market.chosen_rics(bars, p.spellings())
-    frames = [pl.read_parquet(x) for x in (p.DISCOVERY, p.GRID, p.WINGS)]
+    frames = [pl.read_parquet(x) for x in (p.DISCOVERY, p.GRID, p.WINGS, p.ADJWINGS) if x.exists()]
     disc = frames[0]
+    closing = [pl.read_parquet(x) for x in (p.CLOSEBAR, p.ADJWINGS_CLOSEBAR) if x.exists()]
     check = json.loads(p.FIELD_CHECK.read_text(encoding="utf-8"))
     return Snapshot(
         day=day,
@@ -82,21 +85,43 @@ def load_snapshot() -> Snapshot:
         volumes={n: _upto(market.series(bars, r, "ACVOL_UNS"), day) for n, r in rics.items()},
         dividends=pl.read_parquet(p.DIVIDENDS),
         earnings=pl.read_parquet(p.EARNINGS),
-        quotes=ch.quotes(pl.concat(frames), day, pl.read_parquet(p.CLOSEBAR)),
+        quotes=ch.quotes(pl.concat(frames), day, pl.concat(closing)),
         listed=p.listed(disc),
         depth=_depth(),
         volume_carried=bool(check["carried"]),
+        hour_spots=_hour_spots(day),
     )
+
+
+def _adjacent_wings() -> dict[tuple[str, str, float], float]:
+    """Stage 0's first listed strike beyond each S11 short: (name, right, short) → strike."""
+    if not p.ADJWINGS.exists():
+        return {}
+    return {
+        (s["name"], s["right"], float(s["short"])): float(s["first"])
+        for s in _side(p.ADJWINGS)["shorts"]
+        if s.get("first") is not None
+    }
+
+
+def _hour_spots(day: date) -> dict[str, float]:
+    if not p.UNDERLYING_HOURLY.exists():
+        return {}
+    rics: dict[str, str] = _side(p.UNDERLYING_HOURLY)["rics"]
+    return ch.hour_last_trade(pl.read_parquet(p.UNDERLYING_HOURLY), rics, day)
 
 
 def _upto(series: dict[date, float], day: date) -> dict[date, float]:
     return {d: v for d, v in series.items() if d <= day}
 
 
-def chains(snap: Snapshot, cfg: Config) -> dict[str, ch.Chain]:
+def chains(snap: Snapshot, cfg: Config, *, hour: bool = True) -> dict[str, ch.Chain]:
+    """Each name's chain, its IVs and Greeks solved against the 15:00 ET bar's last trade, the
+    same hour as the option quotes (P1-4); `hour=False` uses the daily close, as Phase 1 did."""
     out: dict[str, ch.Chain] = {}
     for name, exps in snap.listed.items():
-        spot = snap.closes[name].get(snap.day)
+        close = snap.closes[name].get(snap.day)
+        spot = snap.hour_spots.get(name, close) if hour else close
         if spot is None:
             continue
         tenors = choose_tenors(exps, snap.day, cfg.tenors, cfg.leap_min_days)
@@ -141,11 +166,12 @@ def position_row(pos: st.Position, c: ch.Chain, ctx: Context) -> dict[str, Any]:
     e = risk.exposure(pos, mkt, c.spot, 0.0, c.day, floor)
     max_loss = risk.max_loss(pos, cost)
     max_profit, basis = risk.max_profit(pos, mkt, cost, floor)
-    req = margin.requirement(pos, mkt, cost, cfg.margin, BY_TICKER[pos.name].is_index)
-    stresses = risk.stress(
-        pos, mkt, cost, risk.shock_list(cfg.shocks, ctx.worst5.get(pos.name)), floor
-    )
+    index = BY_TICKER[pos.name].is_index
+    req = margin.requirement(pos, mkt, cost, cfg.margin, index)
+    shocks = risk.shock_list(cfg.shocks, ctx.worst5.get(pos.name), cfg.term_shocks, pos)
+    stresses = risk.stress(pos, mkt, cost, shocks, floor)
     worst = min(min(s.next_day, s.at_horizon) for s in stresses)
+    hold = margin.maintenance_after(pos, mkt, c.spot, 0.0, c.day, cfg.margin, index, floor)
     committed = req.a if req.a is not None else req.b
     spread = risk.natural_spread(pos)
     row: dict[str, Any] = {
@@ -183,6 +209,7 @@ def position_row(pos: st.Position, c: ch.Chain, ctx: Context) -> dict[str, Any]:
         "loan_c": _r(req.loan_c),
         "interest_c_per_year": _r(req.loan_c * cfg.margin.interest_apr),
         "assignment_cash": _r(req.assignment_cash),
+        "maint_c_entry": _r(hold),
         "committed": _r(committed),
         "dollar_delta_per_committed": _r(_per(e.delta * c.spot, committed), 4),
         "theta_per_committed_bp_day": _r(_per(e.theta * 1e4, committed), 2),
@@ -196,9 +223,55 @@ def position_row(pos: st.Position, c: ch.Chain, ctx: Context) -> dict[str, Any]:
         "capital_pct_sleeve": _r(_per(committed, cfg.accounts.sleeve), 4),
     }
     row |= _min_account(req, worst, cfg)
+    row |= reconcile(pos, req, max_loss, worst, cfg.per_contract, index)
     row |= _liquidity(pos, max_profit, cost, spread)
     row |= _events(pos, ctx.events.get(pos.name, {}), risk.horizon(pos, mkt))
     return row
+
+
+TOLERANCE = 0.01  # dollars: rounding, not a modelling allowance
+EXCLUDED = "assignment, financing, legging and forced liquidation"
+CSP_FAMILIES = (st.Family.CSP, st.Family.WHEEL, st.Family.WHEEL_WEEKLY)
+
+
+def reconcile(
+    pos: st.Position,
+    req: margin.Requirement,
+    max_loss: float | None,
+    worst: float,
+    per_contract: float,
+    index: bool,
+) -> dict[str, Any]:
+    """Phase 2 SPEC §2, P1-1: maximum theoretical loss, modelled stress loss and collateral side
+    by side, with the checks that tie them. A failed check is listed in `recon_breaks`, never
+    hidden. None means the check doesn't apply to the row."""
+    stress_loss = max(-worst, 0.0)
+    defined = None
+    if pos.family in margin.DEFINED and max_loss is not None and req.b is not None:
+        defined = abs(req.b - max_loss) <= TOLERANCE
+    within = None if max_loss is None else stress_loss <= max_loss + TOLERANCE
+    csp = None
+    if pos.family in CSP_FAMILIES and req.a is not None:
+        leg = pos.options[0]
+        assert leg.option is not None
+        q = leg.option.quote
+        assert q.mid is not None
+        csp = abs(req.a - ((q.strike - q.mid) * risk.MULTIPLIER + per_contract)) <= TOLERANCE
+    checks = {
+        "recon_defined_req_eq_max_loss": defined,
+        "recon_stress_within_max_loss": within,
+        "recon_csp_req_eq_strike_less_premium": csp,
+    }
+    shorts = any(leg.qty < 0 for leg in pos.options)
+    excludes = risk.multi_expiry(pos) or (shorts and not index)
+    return {
+        "max_loss_theoretical": _r(max_loss),
+        "stress_loss": _r(stress_loss),
+        "requirement_b": _r(req.b),
+        "max_loss_excludes": EXCLUDED if excludes else "",
+        **checks,
+        "recon_breaks": ";".join(k.removeprefix("recon_") for k, v in checks.items() if v is False),
+    }
 
 
 def _per(x: float | None, base: float | None) -> float | None:
@@ -286,24 +359,51 @@ def collateral_cols(pos: st.Position, c: ch.Chain, ctx: Context, req_c: float) -
     return out
 
 
-def group(row: dict[str, Any], cfg: Config) -> tuple[str, str, dict[str, bool]]:
-    """SPEC §9 (GP-05): the group and its reason."""
-    sleeve, excess = cfg.accounts.sleeve, cfg.accounts.excess_equity(cfg.margin.stock_maintenance)
+def fits(row: dict[str, Any], cfg: Config, core: float, sleeve: float) -> dict[str, bool]:
+    """One unit's fit with `core` in the core portfolio and `sleeve` for options (Phase 2 SPEC
+    §2): the same assignment rule in A and B (P1-2), and in C the opening requirement against
+    initial buying power and the holding requirement against maintenance excess (P1-3)."""
+    acct, m = cfg.accounts, cfg.margin
     a, b, c, assign = row["req_a"], row["req_b"], row["req_c"], row["assignment_cash"]
-    fits = {
-        "fits_a": a is not None and a <= sleeve,
-        "fits_b": b is not None and b <= sleeve and assign <= sleeve,
-        "fits_c": c is not None and c <= excess,
+    a_ok, b_ok = a is not None and a <= sleeve, b is not None and b <= sleeve
+    c_open = c is not None and c <= acct.initial_capacity(m.stock_initial, core)
+    c_hold = (row.get("maint_c_entry") or 0.0) <= acct.excess_equity(m.stock_maintenance, core)
+    return {
+        "fits_a": a_ok and assign <= sleeve,
+        "fits_b": b_ok and assign <= sleeve,
+        "fits_c": c_open and c_hold,
+        "fits_a_temp_debit": a_ok and assign > sleeve,
+        "fits_b_temp_debit": b_ok and assign > sleeve,
+        "fits_c_open": c_open,
+        "fits_c_hold": c_hold,
     }
-    if not any(fits.values()):
+
+
+def allocation_fits(row: dict[str, Any], cfg: Config) -> dict[str, bool]:
+    """A or B, and C, at each of the amendment's (core, sleeve) splits."""
+    out: dict[str, bool] = {}
+    for core, sleeve in cfg.accounts.allocations:
+        f = fits(row, cfg, core, sleeve)
+        tag = f"alloc_{core / 1000:g}_{sleeve / 1000:g}"
+        out[f"{tag}_ab"] = f["fits_a"] or f["fits_b"]
+        out[f"{tag}_c"] = f["fits_c"]
+    return out
+
+
+def group(row: dict[str, Any], cfg: Config) -> tuple[str, str, dict[str, bool]]:
+    """SPEC §9 (GP-05): the group and its reason, at the base split ($11,000 core, $3,000)."""
+    sleeve = cfg.accounts.sleeve
+    a, b, c, assign = row["req_a"], row["req_b"], row["req_c"], row["assignment_cash"]
+    f = fits(row, cfg, cfg.accounts.core, sleeve)
+    if not (f["fits_a"] or f["fits_b"] or f["fits_c"]):
         need = min(x for x in (a, b, c) if x is not None)
-        return "structurally unsuitable", f"one unit needs ${need:,.0f}; above every scenario", fits
-    if not (fits["fits_a"] or fits["fits_b"]):
-        return "potentially suitable at higher capital", _beyond_sleeve(a, b, assign, sleeve), fits
+        return "structurally unsuitable", f"one unit needs ${need:,.0f}; above every scenario", f
+    if not (f["fits_a"] or f["fits_b"]):
+        return "potentially suitable at higher capital", _beyond_sleeve(a, b, assign, sleeve), f
     thin = _thin(row, cfg)
     if thin:
-        return "worth investigating with additional evidence", "; ".join(thin), fits
-    return "potentially executable now", "fits the sleeve; every leg OI ≥ 100; friction ≤ 25%", fits
+        return "worth investigating with additional evidence", "; ".join(thin), f
+    return "potentially executable now", "fits the sleeve; every leg OI ≥ 100; friction ≤ 25%", f
 
 
 def _beyond_sleeve(a: float | None, b: float | None, assign: float, sleeve: float) -> str:
@@ -314,8 +414,10 @@ def _beyond_sleeve(a: float | None, b: float | None, assign: float, sleeve: floa
         parts = [f"A needs ${a:,.0f} cash-secured" if a is not None else "not permitted in A"]
         if b is not None:
             parts.append(f"B needs ${b:,.0f} at Reg T")
+    fits_req = any(x is not None and x <= sleeve for x in (a, b))
     if assign > sleeve:
-        parts.append(f"assignment needs ${assign:,.0f}")
+        temp = " (fits on requirement; assignment would need a temporary debit)" if fits_req else ""
+        parts.append(f"assignment needs ${assign:,.0f}{temp}")
     return "; ".join(parts) + "; fits only with the core portfolio as collateral (C)"
 
 
@@ -452,7 +554,7 @@ def position_rows(
                 continue
             row = position_row(built, c, ctx)
             positions.append(row)
-            grp, why, fits = group(row, cfg)
+            grp, why, fit = group(row, cfg)
             keep = (
                 "name",
                 "class",
@@ -463,6 +565,7 @@ def position_rows(
                 "req_b",
                 "req_c",
                 "assignment_cash",
+                "maint_c_entry",
                 "max_loss",
                 "stress_worst",
                 "stress_loss_pct_sleeve",
@@ -474,7 +577,8 @@ def position_rows(
             )
             screen.append(
                 {k: row[k] for k in keep}
-                | fits
+                | fit
+                | allocation_fits(row, cfg)
                 | collateral_cols(built, c, ctx, row["req_c"])
                 | {"group": grp, "reason": why}
             )
@@ -494,8 +598,11 @@ def facts(snap: Snapshot, cs: dict[str, ch.Chain]) -> list[str]:
     quoted = sum(q.two_sided for q in snap.quotes)
     bar = sum(q.source == "close bar" for q in snap.quotes)
     _, r_day = market.risk_free(snap.day)
+    hours = sum(n in snap.hour_spots for n in cs)
     return [
         f"Snapshot session D: {snap.day}; {len(cs)} of {len(NAMES)} names with a chain.",
+        f"IVs and Greeks solved against the 15:00 ET bar's last trade for {hours} of {len(cs)} "
+        "names, the daily close for the rest (Phase 2 SPEC §2, P1-4).",
         f"Contracts kept: {len(snap.quotes)}, of which {quoted} two-sided on D; {bar} quoted "
         "from the 15:00 ET closing bar, the rest from the daily bar's final quote (GP-06).",
         "Fills at each leg's mid plus $0.65 a contract (PO, GP-07); natural entries beside.",
@@ -503,6 +610,51 @@ def facts(snap: Snapshot, cs: dict[str, ch.Chain]) -> list[str]:
         "Option volume (ACVOL_UNS) on daily bars: "
         + ("carried" if snap.volume_carried else "not carried; volume columns are empty"),
     ]
+
+
+def _contract_key(pr: ch.Priced) -> tuple[date, str, float]:
+    return pr.quote.expiry, pr.quote.right.value, pr.quote.strike
+
+
+def timestamp_rows(
+    snap: Snapshot, hour: dict[str, ch.Chain], close: dict[str, ch.Chain]
+) -> list[dict[str, Any]]:
+    """P1-4: each name's daily close against its 15:00 ET bar's last trade, and what re-solving
+    every contract against the latter changes in IV (vol points) and delta."""
+    rows: list[dict[str, Any]] = []
+    for name, h in sorted(hour.items(), key=lambda kv: ORDER.get(kv[0], len(ORDER))):
+        c = close.get(name)
+        if c is None:
+            continue
+        before = {_contract_key(x): x for x in c.contracts}
+        div: list[float] = []
+        ddel: list[float] = []
+        for x in h.contracts:
+            b = before.get(_contract_key(x))
+            if b is None or x.iv is None or b.iv is None or not x.greeks or not b.greeks:
+                continue
+            div.append(abs(x.iv - b.iv) * 100)
+            ddel.append(abs(x.greeks.delta - b.greeks.delta))
+        rows.append(
+            {
+                "name": name,
+                "daily_close": c.spot,
+                "hour_last_trade": h.spot if name in snap.hour_spots else None,
+                "diff_pct": _r((h.spot / c.spot - 1) * 100, 3),
+                "contracts": len(div),
+                "iv_change_median_pts": _r(_median(div), 3),
+                "iv_change_max_pts": _r(max(div, default=None), 3),
+                "delta_change_median": _r(_median(ddel), 4),
+                "delta_change_max": _r(max(ddel, default=None), 4),
+            }
+        )
+    return rows
+
+
+def _median(xs: list[float]) -> float | None:
+    import statistics
+
+    return statistics.median(xs) if xs else None
 
 
 def write() -> list[str]:
@@ -514,11 +666,13 @@ def write() -> list[str]:
     ctx = context(snap, cfg, cs)
     under = underlying_rows(snap, cs, ctx)
     positions, screen, scenarios = position_rows(cs, ctx)
+    stamps = timestamp_rows(snap, cs, chains(snap, cfg, hour=False))
     _write_csv(under, "underlyings.csv")
     _write_csv(positions, "positions.csv")
     _write_csv(screen, "screen.csv")
     _write_csv(scenarios, "position_scenarios.csv")
-    text = summary.render(facts(snap, cs), under, screen)
+    _write_csv(stamps, "timestamp_reconciliation.csv")
+    text = summary.render(facts(snap, cs), under, screen, positions, stamps, cfg, _adjacent_wings())
     (RESULTS / "summary.md").write_text(text, encoding="utf-8", newline="\n")
     counts: dict[str, int] = {}
     for r in screen:

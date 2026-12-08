@@ -137,6 +137,12 @@ gpc *ARGS:
 gpc2 *ARGS:
     {{uv}} python -m research.greek_portfolio_construction.phase2.cli {{ARGS}}
 
+# GPC-01 Phase 2's stage 0 (PO, GP-14): bounded LSEG probes (hourly depth, listings and steps,
+# spin-offs) into data_cache/gpc2/stage0/, and Phase 1's correction data into data_cache/gpc/,
+# never overwritten. --plan-only first. Credentials as corp-probe's
+gpc2-pull *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.greek_portfolio_construction.phase2.cli stage0 {{ARGS}}
+
 # ORD's research from the cache only (no LSEG): discovery, friction, dev IDS, validate IDS, ledger,
 # select, final, report → research/option_return_discovery/results/
 ord *ARGS:

@@ -17,7 +17,8 @@ capital and execution they need, and how they might combine. It selects no winne
 result here is evidence for the research owner's next decision, not a forecast.
 
 **This file was written on 2026-12-08, before any Phase 2 backtest ran or any Phase 2 P&L was
-seen.** By then the following had been seen:
+seen.** The PO's decisions of 2026-12-08 ("Decisions and Protocol Amendments": GP-10, GP-14 to
+GP-20) were recorded the same day, before stage 0 was pulled. By then the following had been seen:
 
 - Phase 1's snapshot and its four documents.
 - ORD's and CORP's findings: none of their strategies validated. ORD dropped calendars and short
@@ -53,21 +54,30 @@ dated `GP` entry in `../SPEC.md`, and is followed by a rerun of `just gpc run`.
 | P1-3 | Initial buying power versus maintenance excess | Opening a position uses initial buying power: equity − 50% of the marginable core (Reg T). Holding it uses maintenance excess: equity − 30% of the core. Phase 1's C used the maintenance excess ($10,700) for both. Both are reported for every allocation in §6 |
 | P1-4 | Option quote and underlying price timestamps | Phase 1 priced options at the 15:00–16:00 ET bar's final quote, against the underlying's 16:00 close. Each name's hourly bar on `D` is pulled, and IV and Greeks are re-solved against the underlying's last trade in the same hour. The change in IV and delta is reported |
 | P1-5 | The original weekly rules kept apart from the 30-day variants | Phase 1's S03 and S04 are 30-day variants. They are renamed "30-day wheel" and "30-day PMCC". Beside them go S03w (T7 put Δ≈0.30, then a T7 call Δ≈0.30 at or above the cost basis: W-P3, W-C3) and S04w (T180 call Δ≈0.80, T7 short call Δ≈0.30: E-L2, E-L3, E-S3) |
-| P1-6 | Independent front- and back-month IV shocks | The stress grid adds shifts of (front, back) vol points: (+25, +10) crash, (+10, 0) front-only event, (0, +5) back-only, (−10, 0) front relief, (−5, −2) calm. These apply to every multi-expiry structure (S04, S04w, S05, S06, S07). Each is reported beside the parallel shifts |
+| P1-6 | Independent front- and back-month IV shocks | The stress grid adds (price move; front, back vol points): a crash (−20%; +25, +10), a front-only event (0; +10, 0), a back-only rise (0; 0, +5), front relief (0; −10, 0) and calm (0; −5, −2). They apply to every structure with legs in two expiries (S04, S04w, S06, S07), whose shortest expiry is the front. They are reported beside the parallel shifts and count in the worst stress |
 | P1-7 | Adjacent wings only where the condors need them | For S12, the listed strikes one and two steps beyond each S11 short, on `D` (daily and the 15:00 ET bar). This replaces Phase 1's z-level wings, which left S12 identical to S11 in 14 names |
 | P1-8 | Rerun the quality checks | Every check in `../DATA_COVERAGE.md`, plus P1-1's reconciliation checks. Phase 1's four documents are updated |
 
-P1-4 and P1-7 need a small LSEG pull: DATA_PLAN §3, stage 0.
+P1-4 and P1-7 needed a small LSEG pull: DATA_PLAN §3.2, stage 0, which ran on 2026-12-08.
+
+**Status (2026-12-08): P1-1 to P1-8 are done.** `../SPEC.md` GP-21 records them and their effect,
+and `DATA_QUALITY.md` §2 what they found in the data. Three choices made while implementing them
+are in GP-22: C reports an assignment's cash but doesn't gate on it; contracts asked only as
+adjacent wings serve S12's wings and nothing else; and the estimate's step classes and call count.
 
 ## 3. Strategies
 
 ### 3.1 Conventions every strategy shares
 
-- **Decisions** are made at a session's close, from that session's data only.
-  - Fills are at that close's quote: the daily bar's final bid and ask (GP-13).
-  - The original rules decided at a bar's end and filled on that bar, and this is the daily
-    equivalent.
-  - A sensitivity run fills at the next session's close instead (§5.1).
+- **Decisions** are made at a session's close, from that session's data only. Each strategy runs
+  under two fill timings, reported with equal prominence (§5.1, GP-19):
+  - *same-close*: fills at the deciding session's quote, the daily bar's final bid and ask. The
+    original rules decided at a bar's end and filled on that bar, and this is the daily
+    equivalent. It is labelled potentially optimistic: the closing information it decides on and
+    the quote it fills at are not shown to be contemporaneous (GP-13);
+  - *next-session*: the contracts and the intended trade are frozen at the decision, and fill at
+    the next session's quote. Nothing is reselected with later information unless a rule makes
+    a new decision.
 - **Quotes:** a contract is two-sided when bid > 0 and ask ≥ bid. The mid is (bid + ask) ÷ 2.
 - **Greeks:** Black-Scholes-Merton (Phase 1's `bsm.py`), with each leg's IV solved from its mid.
   - `r` is CORP's 3-month T-bill on the day. `q` is trailing 12-month dividends ÷ the close.
@@ -87,7 +97,7 @@ P1-4 and P1-7 need a small LSEG pull: DATA_PLAN §3, stage 0.
   - *monthly* is the window's first session, then the first session after each monthly expiry.
   - *quarterly* is the window's first session, then the first session after the March, June,
     September and December monthly expiries.
-- **Size:** the units (contracts, or 100-share lots) each run holds follow §6.3. The original
+- **Size:** the units (contracts, or 100-share lots) each run holds follow §6.4. The original
   rules' "one contract" becomes "the run's units".
 
 ### 3.2 Group A: original strategies and stock replacement
@@ -119,6 +129,30 @@ S07 (GP-04).
 - **Early exit (X-B2):** close both legs if the short call meets §5.4's early-assignment test.
 - **Replacement:** the next monthly decision is the session after the front expiry. One position
   is held at a time.
+
+**B1r, the calendar that keeps its back leg (PO, GP-20):** a secondary variant of B1, a
+structural comparison and not a parameter search.
+
+- **Entry:** as B1.
+- **At X-B1:** close the front call only, and keep the back call when its expiry falls at least
+  21 calendar days after the next front expiry (the fixed buffer, set before any result).
+  Otherwise close both legs, as B1 does.
+- **The kept back call's strike is kept.** At the next monthly decision, sell the next-monthly
+  call at that same strike, not at the new money. If that call has no two-sided quote, or the
+  §5.4 test applies to it, close the back call too and open a new B1 position.
+- **In practice:** the back leg starts at the third monthly, so it is kept through two front
+  cycles and closed with the second front. The buffer keeps the retained call from becoming a
+  near-expiry long whose gamma and decay would match the short's.
+- **Why:** B1 pays the back leg's spread every month. Keeping it pays that spread once in two
+  cycles, and lets the position carry the back month's longer-dated vega across a front cycle.
+  The cost is path dependence: the second short sits at the old strike, so the position becomes
+  a diagonal whenever the price has moved (bullish if the old strike is now above the money,
+  bearish if below), with a delta B1 doesn't have.
+- **Capital:** the back call's debit is paid once. Each later front call is a credit against
+  it, so the requirement after the first cycle is the back call's remaining cost basis (plus any
+  strike gap, none here). The run reports its capital beside B1's.
+- **Data:** the second short is an old strike, which may lie outside M30C's band after a large
+  move. Such contracts are listed as stage T top-ups (DATA_PLAN §3.4).
 - **Measured at each entry:** front and back ATM IV and their ratio, the diagonal's IV gap
   between its legs (skew across strikes and expiries), and each leg's theta. These measures are
   what §7's discussion of term structure, skew and decay rests on.
@@ -162,13 +196,28 @@ observation.
 | ID | Portfolio | Rules |
 | --- | --- | --- |
 | D0 | Unhedged core | The illustrative core (GP-15), passive |
-| D1 | Core + SPY bear put spreads | On the quarterly schedule, buy the third-monthly SPY put Δ≈0.30 and sell the put Δ≈0.16 (Phase 1's S15). Close at the close of the session before expiry; the next quarterly decision is the next session. The number of spreads follows GP-18 |
+| D1-50, D1-100 | Core + SPY bear put spreads | On the quarterly schedule, buy the third-monthly SPY put Δ≈0.30 and sell the put Δ≈0.16 (Phase 1's S15). Close at the close of the session before expiry; the next quarterly decision is the next session. The number of spreads aims at 50% or 100% of the core's delta (GP-18) |
 
-D1's premium is paid from the options allocation. Reported for D1 against D0:
+**Hedge size (PO, GP-18).** At each renewal, from that decision's quotes only:
 
-- the cost of protection: premium paid less payoffs received, a year;
+- The target is 50% or 100% of the core's positive beta-weighted dollar delta: each holding's
+  value × its trailing 252-session beta to SPY, measured at the decision (SPY's is 1; AGG's is
+  measured), counted only if the total is positive. SPY's spreads are already in SPY units, so
+  no beta is applied to them.
+- One spread's hedge is its |dollar delta|: |Δ_long − Δ_short| × 100 × S.
+- The count is the whole number of spreads whose achieved ratio is nearest the target, and is
+  affordable from the allocation's free cash. Zero is a candidate. It wins when one spread would
+  hedge more than twice the target, the fixed meaning of "materially over-hedged".
+- Each renewal's achieved hedge ratio is reported.
+- A fractional-contract version is a theoretical diagnostic only.
+
+D1's premium is paid from the options allocation. Each hedged portfolio is compared with D0: the
+same core and the same allocation, held as an unhedged cash reserve. Reported:
+
+- the cost of protection: premium and commissions paid, less payoffs received, a year, in calm
+  years as well as crashes;
 - the drawdown reduction, the recovery time, and the effect on compounded return;
-- each spread's initial hedge ratio: its dollar delta ÷ the core's beta-weighted dollar value.
+- every renewal's achieved hedge ratio.
 
 ### 3.6 Hourly equivalents (mandate §4)
 
@@ -182,8 +231,10 @@ Every rule that daily data adapts keeps an hourly version under the same ID with
 - **Reconciliation:** A1 and A4 run on NVDA over the same 2026 window, from those caches sampled
   at the 15:00 ET bar. The difference against the hourly runs measures what the daily adaptation
   changes.
-- The other `h` strategies are specified but can't run without hourly history. Stage 0 measures
-  how far back LSEG keeps hourly bars for expired options.
+- The other `h` strategies are specified but can't run without hourly history. Stage 0 found
+  that LSEG keeps hourly bars, for options and underlyings alike, for only about the last 9 to 12
+  months (`DATA_QUALITY.md` §1.1). No `h` strategy can run over 2018 to 2026. Whether to pull
+  Group A's last ~9 months hourly, before they roll off, is GP-22's question 3.
 
 ## 4. Window and data
 
@@ -208,7 +259,11 @@ Every rule that daily data adapts keeps an hourly version under the same ID with
     sell at mid − c × half-spread);
   - natural: buy at the ask, sell at the bid.
 - **Every run reports all four levels.** None of them is "the" result.
-- **Timing sensitivity:** every strategy also runs with its fills at the next session's close.
+- **Two timings, equal prominence (GP-19):** same-close and next-session (§3.1). For the
+  next-session run, the decision freezes the contracts, the side and the quantity. The next
+  session fills them at that session's quote, at the run's level. If a frozen contract has no
+  quote there, the entry is retried on later sessions under §5.3, never reselected. Exits frozen
+  the same way fill on the next session at whatever its quote is, retried under §5.3.
 - **Commissions:** $0.65 a contract. Stock trades, exercise and assignment cost $0 (GP-03).
 - **Stock** fills at the close.
 
@@ -245,13 +300,28 @@ Every rule that daily data adapts keeps an hourly version under the same ID with
     (GP-03).
 - **Dividends:** shares receive them on the ex-date (ORD's dividends). A short-stock position
   owes them.
-- **Spin-offs:** T on 2022-04-08 (WarnerBros. Discovery) and PFE on 2020-11-13 (Viatris).
-  - Options open across these dates became adjusted contracts.
+- **Spin-offs:** T, ex-date 2022-04-11 (Warner Bros. Discovery; the cached close falls from 24.14 to 19.63 and the adjustment ratio jumps 1.324), and PFE, ex-date 2020-11-17 (Viatris; ratio jump 1.055). Both dates are read from the cache, where the close and the adjustment ratio break.
+  - Options open across these dates became adjusted contracts. LSEG keys them under the adjusted
+    roots T1 and PFE1 for their whole life, before the ex-date included; the standard root names
+    only contracts listed after it (stage 0, `DATA_QUALITY.md` §1.3).
   - Every option strategy closes such positions at the close before the ex-date and resumes at
-    the next decision.
+    the next decision. The closing quotes are read under the adjusted root.
   - Shares receive the spin-off's value in cash, measured by the adjusted-close factor.
-  - Stage 0 checks the listings around both dates.
 - **End of test:** everything is liquidated at the 2026-11-30 close, at each execution level.
+
+### 5.5 Maximum loss and the costs it leaves out (GP-19)
+
+An option-only maximum loss (the payoff bound at the first short expiry) is reported separately
+from the modelled stress loss. For multi-expiry and American-style structures it doesn't include:
+
+- assignment: the shares delivered, their gap risk overnight and the dividend owed on short stock;
+- financing: margin interest on a temporary debit;
+- legging: closing one leg before the other at a worse price;
+- forced liquidation: exiting a long-dated leg at its quote, not its model value.
+
+Each is reconciled separately in the run's ledger (assignment and financing as booked cash flows;
+legging and liquidation as the difference between the fill and the mid). No figure that leaves
+them out is called the position's maximum loss without saying so.
 
 ## 6. Capital (the amendment, replacing mandate §5)
 
@@ -284,7 +354,7 @@ Every rule that daily data adapts keeps an hourly version under the same ID with
 For each allocation, at the sleeve's level and at the whole account's:
 
 - which strategies and names one unit fits;
-- the minimum practical capital of each strategy, and of §6.4's combinations;
+- the minimum practical capital of each strategy, and of §6.5's combinations;
 - returns and risk against P14 and P11;
 - the opportunity cost of selling core holdings: the result less P14's over the same days;
 - whether a larger allocation adds diversification (strategies, names, Greek exposures) or only
@@ -294,15 +364,62 @@ For each allocation, at the sleeve's level and at the whole account's:
 
 Taxes are not modelled.
 
-### 6.3 Units (GP-17)
+### 6.3 Cash: three buckets (PO, GP-16)
 
-Contracts and share lots are whole numbers. Cash may stay idle. A run's unit count is fixed by
-GP-17's sizing rule at each entry.
+The allocation's cash is always split into:
 
-### 6.4 Combinations (GP-17)
+- **free cash:** not committed; earns the cash rate;
+- **reserved collateral:** cash securing a short put (strike × 100) or a spread's width; earns
+  the cash rate, once, because it is the same cash, only earmarked;
+- **capital spent on positions:** debits paid; earns nothing.
 
-These are combinations defined before any result, not optimised. Full multi-strategy optimisation
-is deferred to a later phase (amendment).
+A credit received is free cash until it is reserved. No dollar accrues interest in two buckets.
+Every run is made twice: at the 3-month T-bill (CORP's cache) and at zero. Interest on
+collateral assumes the broker lets it sit in an interest-bearing sweep or T-bills; that
+eligibility is the owner's to confirm.
+
+### 6.4 Units: three sizings (PO, GP-17)
+
+Contracts and share lots are whole numbers, and cash may stay idle. Every run is reported at:
+
+1. **One unit:** one contract or one strategy unit (100 shares for A0 and the wheel's stock),
+   where the allocation can afford it.
+2. **Capacity:** the most whole units the allocation supports.
+3. **Risk-budgeted:** the most whole units whose combined modelled stress loss is at most 10%
+   of the allocation's equity at entry. This is a comparison, not a rejection rule and not an
+   authorisation to deploy.
+
+For all three, at each entry decision and with that decision's information only:
+
+- the quotes, equity, free cash and stress estimate are those of the decision;
+- open positions, reserved collateral and assignment obligations already outstanding are
+  subtracted first; committed capital is never reused;
+- the stress loss is Phase 1's grid (with P1-6's term-structure shocks for multi-expiry
+  structures) applied to the candidate position at the decision's quotes;
+- the maximum theoretical loss is reported beside the stress loss, never in place of it (§5.5);
+- when no unit fits, the run records zero feasible units for that entry, and the strategy stays
+  in the record.
+
+### 6.5 Combinations (PO, GP-17)
+
+Defined before any Phase 2 result was seen; exploratory; no weights are ever re-optimised. Full
+multi-strategy optimisation is deferred to a later phase (amendment).
+
+- **K1:** equal capital to three components, each with its own sub-allocation:
+  - A2, the 30-day wheel, on F;
+  - B1, the ATM calendar, on TLT;
+  - C1, the put credit spread, on XSP.
+
+  Chosen by the PO for their history, their different exposures (single-stock delta and short
+  put premium, the Treasury term structure, index put skew), their capital needs and their
+  settlement (physical; physical; cash). A component that can't fit one contract leaves its
+  third idle.
+- **K1-SOFI:** K1 with A2 on SOFI in place of F, over SOFI's history (from June 2021), reported
+  separately.
+- **Reported:** each component and the aggregate; combined Greeks; the components' P&L under
+  the same stress scenarios; realised return correlations, daily and weekly, overall and in
+  each regime; and drawdown overlap (the share of each component's drawdown days that another
+  component spent in drawdown too). Different strategy names are not assumed to diversify.
 
 ## 7. Evaluation (mandate §6) and judgement (mandate §7)
 
@@ -322,16 +439,29 @@ is deferred to a later phase (amendment).
   vega (Σ legs ν·dσ), from the previous close's Greeks, plus the residual (actual less their
   sum). Reported per strategy in `GREEK_ATTRIBUTION.md`.
 - **Regimes:** each calendar year, and §4's named episodes.
-- **Execution sensitivity:** §5.1's four levels and the next-close timing.
+- **Execution sensitivity:** §5.1's four levels, at both timings (same-close and next-session).
 
 ### 7.2 Benchmarks
 
 - cash (3-month T-bills);
 - the underlying bought and held, with dividends (A0);
 - SPY with dividends;
-- a **similarly exposed passive portfolio**: the strategy's average beta-weighted dollar delta
-  held in the underlying, the rest in cash, rebalanced monthly. Where a strategy's result goes
-  beyond what it shares with this portfolio, the exposure didn't come from delta alone.
+- **similarly exposed passive portfolios** (GP-19), in two forms:
+  - *point-in-time:* at each of the strategy's decisions, the passive portfolio holds the dollar
+    delta the strategy shows at that decision, the rest in cash, and keeps it until the next
+    decision. Only what was observable at the decision is used. This is the comparison.
+  - *full-period average:* the strategy's average exposure over the whole window, held
+    throughout. It uses the whole window's information, so it is retrospective attribution
+    only.
+
+  Exposure is measured once, in the units the comparison needs:
+  - against the same underlying, the underlying dollar delta (shares × price), held in the
+    underlying itself, with no beta;
+  - against the broad market, the beta-weighted dollar delta, held in SPY.
+
+  Beta is applied once, in converting to SPY, never to a delta already in SPY units. Where a
+  strategy's result goes beyond what it shares with these portfolios, its return didn't come
+  from delta alone.
 
 ### 7.3 Judgement
 
@@ -351,14 +481,17 @@ validation. There are no pass/fail thresholds. The research owner chooses what t
 | File | Content | Status |
 | --- | --- | --- |
 | `SPEC.md` | This protocol | Drafted 2026-12-08 |
-| `DATA_PLAN.md` | Cache coverage, gaps and the acquisition plan | Drafted 2026-12-08 |
-| `DATA_QUALITY.md` | What the pull returned, and the quote-quality checks | After the pull |
+| `DATA_PLAN.md` | Cache coverage, gaps and the acquisition plan | Rerun after stage 0, 2026-12-08 |
+| `DATA_QUALITY.md` | What the pull returned, and the quote-quality checks | Stage 0 and Phase 1's corrections, 2026-12-08; each stage's part after it runs |
 | `FINDINGS.md`, `STRATEGY_COMPARISON.md`, `GREEK_ATTRIBUTION.md` | The results | After the runs |
 | `results/` | Generated tables and equity curves; never hand-edited | Coverage and plan so far |
 
 - `just gpc2 coverage` measures what the caches cover, into `results/coverage_*.csv`.
 - `just gpc2 plan` gives the acquisition estimate, into `results/acquisition_plan.csv`.
 - Neither contacts LSEG.
+- `just gpc2-pull [--plan-only]` runs stage 0 (GP-14) into the gitignored `data_cache/gpc2/stage0/`
+  and `data_cache/gpc/`, never overwriting. It is the only Phase 2 command that contacts LSEG. It
+  has run once, and a rerun asks nothing whose file exists.
 
 ## Decisions
 
@@ -367,7 +500,7 @@ validation. There are no pass/fail thresholds. The research owner chooses what t
 Both documents were received 2026-12-08. The amendment replaces the mandate's §5 with §6.1's
 accounts. Nothing in either authorises liquidating holdings or using margin.
 
-### GP-10 · Rules fixed before results · ENG (2026-12-08)
+### GP-10 · Rules fixed before results · ENG; accepted by the PO (2026-12-08)
 
 §3's rules were written before any Phase 2 backtest. They are conventional, untuned choices:
 
@@ -376,12 +509,18 @@ accounts. Nothing in either authorises liquidating holdings or using margin.
 - The exits are common defaults: 50% take profit, a 7-day time exit, and closing a calendar
   before the front expiry.
 
-The PO may overrule any of them before the runs start.
+**PO (2026-12-08):** accepted as drafted, with two instructions:
+
+- the original weekly strategies stay in scope, as three separate things: the original hourly
+  implementations (A1h, A4h, §3.6), their daily adaptations (A1, A4) and the monthly variants
+  (A2, A5). Comparing them is one of the study's questions;
+- one secondary calendar variant is added: B1r (GP-20).
 
 ### GP-11 · The original weekly rules at daily resolution · ENG (2026-12-08)
 
 The original wheel and PMCC were hourly. Historical hourly option quotes for 2018–2026 aren't
-cached and may not exist, so A1 and A4 decide at a session's close (§3.1). The changes:
+cached and may not exist, so A1 and A4 decide at a session's close (§3.1). (Stage 0 confirmed it:
+LSEG keeps hourly bars for about the last 9 to 12 months only; GP-22.) The changes:
 
 - spread gates on the day's quote;
 - X-S3 checked a session earlier;
@@ -394,54 +533,138 @@ The hourly versions remain as A1h and A4h, reconciled on NVDA's 2026 window (§3
 The mandate names these structures. §3.4 records why including them doesn't repeat ORD's and
 CORP's failed configurations. §3.3's calendars are 30/90 on ETFs and SOFI, not ORD's SPX 30/60.
 
-### GP-13 · Same-close fills, with a next-close sensitivity · ENG (2026-12-08)
+### GP-13 · Same-close fills are labelled potentially optimistic · ENG; amended by the PO (2026-12-08)
 
-The original rules filled on the bar that decided. A daily close is the equivalent. The daily
-bar's final quote can come after the close and be wider (GP-06). That makes the natural level
-conservative and the mid noisier: `DATA_QUALITY.md` measures both effects.
+The original rules filled on the bar that decided, and a daily close is the equivalent. But a
+daily bar's final quote can come after the close (GP-06), so the close the decision reads and the
+quote it fills at are not shown to be contemporaneous. Same-close results are therefore labelled
+potentially optimistic. An after-hours quote is not called conservative because it is wider: it
+can be stale or shifted, and its mid can sit on either side of the closing market. Whether it
+over- or understates friction on a given day is measured in `DATA_QUALITY.md`, not assumed.
+(The first draft called the natural level conservative; the PO struck that, 2026-12-08.)
 
-### GP-14 · The acquisition plan · ASK
+### GP-14 · The acquisition plan · PO (2026-12-08)
 
-- **Question:** approve the pull in `DATA_PLAN.md` §3, stage by stage, starting with stage 0?
-- **Estimate:** about 97,000 to 105,000 RIC requests, about 27 million rows and 70 MB, taking 1.6
-  to 5.8 hours (about 2.8 at ORD's measured rate).
-- **Recommendation:** run stage 0 first (about 1,250 RICs, a few minutes), then the remaining
-  stages in `DATA_PLAN.md` §3.5's order, each shown as a `--plan-only` estimate first.
+- **Asked:** approve the pull in `DATA_PLAN.md` §3, stage by stage, starting with stage 0?
+  The estimate was about 97,000 to 105,000 RIC requests, 27 million rows and 70 MB, 1.6 to 5.8
+  hours.
+- **Outcome (PO):**
+  - Stage 0 is approved, including the probes and the data for Phase 1's corrections.
+  - After stage 0: complete the Phase 1 corrections; recalculate the estimates; report the
+    actual hourly and daily historical coverage; distinguish RIC requests from actual API calls;
+    present the updated staged plan.
+  - The full historical download waits for a separate approval.
+  - Order when approved: M30P, M30C, Q90 and H90 first, then the longer-dated and weekly stages.
+    Strategies a completed stage supports are run and reported without waiting for the rest.
+  - The original weekly wheel and PMCC stay in scope (GP-10).
 
-### GP-15 · The illustrative core and the passive benchmark · ASK
+### GP-15 · The illustrative core and the passive benchmark · PO (2026-12-08)
 
-- **Question:** what is the illustrative core, and so P14?
-- **Recommendation:** SPY with dividends. It matches Phase 1's beta-1.0 core, and margin stress
-  C keeps working. A 60/40 SPY/AGG core is the alternative (IFA's cache holds both, with
-  distributions).
-- **Units:** the core holds fractional units. It stands in for a diversified portfolio, not one
-  ETF lot.
+- **Primary core:** SPY with distributions reinvested.
+- **Secondary core:** 60/40 SPY/AGG, rebalanced annually (on the window's first session of each
+  year). IFA's cache has both, with distributions.
+- **The same core** is used for P14, P11, the M accounts and D0/D1 within a run.
+- Both are illustrative portfolios, never the owner's actual holdings. The core holds fractional
+  units: it stands in for a diversified portfolio, not one ETF lot.
 
-### GP-16 · What idle cash and collateral earn · ASK
+### GP-16 · Cash and collateral · PO (2026-12-08)
 
-- **Question:** what interest do idle cash and collateral earn?
-- **Recommendation:** the 3-month T-bill (CORP's cache), on both idle cash and the cash securing
-  puts. A cash-secured put's collateral can sit in a money-market fund or T-bills.
-- **Sensitivity:** a 0% run.
+- Two scenarios: the 3-month T-bill, and zero.
+- Free cash, reserved collateral and capital spent are kept apart; no dollar earns interest
+  twice (§6.3).
+- Interest on collateral depends on the broker's eligibility rules and the instrument holding
+  the cash; that stays a caveat on every result.
 
-### GP-17 · Units within an allocation, and the combinations · ASK
+### GP-17 · Sizing and the combinations · PO (2026-12-08)
 
-- **Question:** how many units does a run hold, and which combinations are defined?
-- **Recommendation on units:** two sizings for every run.
-  - *Capacity:* the most units whose requirement fits the allocation. This shows what a larger
-    allocation adds in exposure.
-  - *Budgeted:* the most units whose combined §2 stress loss (Phase 1's grid, plus P1-6) is at
-    most 10% of the allocation. This shows what it adds at constant risk.
-- **Recommendation on combinations:** one per allocation of M3 to M11: the allocation split
-  equally among A2, B1 and C1, each on its group's name with the lowest Phase 1 round-trip
-  friction among the names whose unit fits its share. The choice rests on Phase 1's snapshot,
-  not on Phase 2's results. Combinations are reported as exploratory.
+- **Sizing:** three versions, one unit, capacity and risk-budgeted at 10% (§6.4), each using only
+  the decision's information, net of open positions, collateral and assignment obligations.
+  Zero feasible units is a result, not a reason to drop a strategy. Maximum theoretical loss is
+  reported apart from stress loss.
+- **Combinations:** K1 (A2 on F, B1 on TLT, C1 on XSP, equal capital, separate sub-allocations)
+  and K1-SOFI over SOFI's history (§6.5), chosen by the PO before any Phase 2 outcome. No weights
+  are optimised after the fact. The first draft's friction-based selection rule is withdrawn.
 
-### GP-18 · The hedge's instrument and size · ASK
+### GP-18 · The hedge's size · PO (2026-12-08)
 
-- **Question:** which instrument does D1 use, and how many spreads?
-- **Recommendation:** SPY, which is more liquid than XSP (Phase 1 found XSP's wings thin).
-  - Hold one spread whenever the core is at least $5,000, and none below that, since one spread's
-    dollar delta exceeds a $3,000 core's.
-  - Report each renewal's hedge ratio.
-  - Add a scaled view, without contract rounding, to separate the economics from the rounding.
+- **Instrument:** SPY bear put spreads, as proposed.
+- **Size:** the fixed $5,000 core threshold is replaced by exposure targets of 50% and 100% of
+  the core's positive beta-weighted dollar delta, met in whole, affordable contracts from
+  point-in-time deltas, with zero when one spread would over-hedge materially (§3.5 fixes that
+  as more than twice the target). Achieved ratios are reported; the fractional version is a
+  diagnostic only.
+- **Comparison:** the same core with the same allocation held as an unhedged cash reserve. The
+  cost of protection is measured in every year, not only its payoff in crashes.
+
+### GP-19 · Execution, benchmark and loss-reconciliation amendments · PO (2026-12-08)
+
+- Next-session fills have at least equal prominence with same-close fills. The decision freezes
+  the contracts and the trade; nothing is reselected with later information unless a rule makes
+  a new decision (§3.1, §5.1).
+- Same-close execution is labelled potentially optimistic, and an after-hours quote is not
+  called conservative merely for being wider (GP-13).
+- The delta-matched benchmark becomes two: point-in-time (the comparison) and full-period
+  average (retrospective attribution only). Same-underlying comparisons use underlying dollar
+  delta; broad-market ones use beta-weighted dollar delta; beta is applied once (§7.2).
+- For multi-expiry and American-style structures, the option-only maximum loss is not taken to
+  include assignment, financing, legging or forced-liquidation costs; each is reconciled
+  separately (§5.5). Phase 1's correction P1-1 applies the same rule to the snapshot.
+- No automatic performance rejection thresholds. The $14,000 scenarios stay as specified; no
+  liquidation, margin borrowing or live trading is authorised.
+
+### GP-20 · B1r, the calendar that keeps its back leg · PO (2026-12-08); buffer ENG
+
+- **Asked by the PO:** a secondary calendar that keeps the back-month call when the front is
+  closed, if the back call has enough time left to cover the next front expiry, at its original
+  strike; else close and replace both. A fixed buffer, set before any result.
+- **Set (ENG, 2026-12-08, before any Phase 2 result):** the buffer is 21 calendar days between
+  the next front expiry and the back call's expiry (§3.3). With a third-monthly back leg, that
+  keeps the back through two front cycles.
+- A structural comparison with B1, not a parameter search: the buffer is not varied.
+
+### GP-22 · After stage 0: implementation choices and open questions · ENG (2026-12-08)
+
+- **Seen:** stage 0's results (`DATA_QUALITY.md` §1) and Phase 1's rerun after its corrections
+  (§2). No Phase 2 backtest has run.
+- **Engineering choices made (the PO can overrule):**
+  - *Scenario C and assignment.* P1-2 applies the assignment rule to A and B alike, as asked. C
+    reports the same assignment cash but doesn't gate on it: a margin account can carry assigned
+    stock at 50% initial margin. Phase 1's screen has the cash per row.
+  - *Adjacent wings.* Contracts asked only as adjacent wings serve S12's wings and nothing else.
+    Let into the chain, they had moved five condor shorts off the strikes the wings were found
+    for, and changed seven S09 and S13 legs.
+  - *Steps and calls.* The estimate uses a third step class (60 to 150 days, whole dollars) and
+    stage 0's miss rates. It counts API calls per shared request window (one name and expiry, up
+    to 25 RICs) plus one per miss (`DATA_PLAN.md` §3.1).
+- **Questions for the PO, each with a recommendation:**
+  1. *Assignment cash for spreads in Phase 2's fit and sizing.*
+     - Phase 1's strict rule counts strike × 100 for every short put, even with a long put below
+       it. That moved 122 snapshot rows (spreads, condors, the hedge) out of "executable now" and
+       "worth investigating".
+     - It is plainly too strict for S15, the hedge: its long put is the higher strike, so
+       exercising it settles an assignment of the short at a profit. Yet SPY's, QQQ's, IWM's and
+       DIA's hedges are now "suitable at higher capital" on $24,500 to $62,500 of assignment cash.
+     - In Phase 2, §6.1 already reserves a spread's maximum loss and records an assignment's
+       temporary debit with interest (§5.4).
+     - **Recommendation:** keep that for Phase 2. In Phase 1's screen, count a short put covered
+       by a long put at the same or a higher strike (same expiry) as needing no assignment cash.
+       Keep the strict figure and the temporary-debit flags beside it. This changes the S15
+       hedges' group and no other row, and it waits for the PO's answer.
+  2. *Mid quotes no consistent market allows.* Three snapshot rows show a mid credit at or above
+     the spread's width (`DATA_QUALITY.md` §2). §3.1's quote test (bid > 0, ask ≥ bid) passes them.
+     - **Recommendation:** at the mid and partial-capture levels, skip any entry whose mid credit
+       is at least its width (or whose mid debit is zero or less). Log it as "no executable quote"
+       that day. The natural level is unaffected.
+  3. *An hourly window.* Hourly bars exist only for about the last 9 to 12 months, and likely
+     roll off.
+     - A pull of Group A's weekly and ~180-day contracts since March 2026 would be about 4,000
+       RICs (`DATA_PLAN.md` §3.6).
+     - It would let A1h and A4h run on Group A's names over those months, beside NVDA's cached
+       window.
+     - **Recommendation:** yes, as its own small approved step, soon. Without it, keep the
+       hourly reconciliation on NVDA's 2026 window only (§3.6).
+  4. *Step 1 of the staged pull* (`DATA_PLAN.md` §3.5).
+     - M30P, M30C, Q90 and H90: 45,068 to 50,378 RIC requests in about 5,500 to 5,600 API calls,
+       12.5 million rows, 32 MB, 45 to 168 minutes.
+     - **Recommendation:** approve it as the next step, with its `--plan-only` estimate shown
+       before it runs.
