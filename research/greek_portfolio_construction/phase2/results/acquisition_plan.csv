@@ -1,0 +1,8 @@
+stage,purpose,names,decisions,expiries,contracts_low,contracts_high,reused,requests_low,requests_high,contract_sessions,rows,megabytes,minutes_low,minutes_high
+W7,"weekly shorts for the original wheel and the original PMCC (A1, A4)",7,3084,3084,38289,43506,1272,41028,42234,203094,1597316,4.1,41.0,140.8
+M30P,"~30-day puts for the 30-day wheel, put writing and put spreads (A2, A3, C1, C2)",10,1038,1038,14704,17339,1858,15481,16127,322124,2533476,6.6,15.5,53.8
+M30C,"~30-day calls for the wheel's calls, the 30-day PMCC's shorts, calendar and diagonal fronts and condor calls (A2, A5, B1, B2, C2)",11,1146,1146,17896,22972,2180,19323,20792,432457,3401236,8.8,19.3,69.3
+Q90,"~90-day backs for the calendar and the diagonal (B1, B2)",6,606,606,11721,15760,4,13535,15756,967800,7611660,19.7,13.5,52.5
+H90,"SPY's ~90-day bear put spreads, renewed quarterly (D1)",1,36,36,1742,1742,0,1742,1850,108599,854121,2.2,1.7,6.2
+L180,the original PMCC's ~180-day ~0.80-delta long calls (A4),7,3084,715,2826,6866,0,4971,6866,875827,6888301,17.8,5.0,22.9
+LEAP,"January LEAPS ~0.80-delta calls for the 30-day PMCC and the standalone long call (A5, A6)",7,714,66,564,1343,0,762,1343,486802,3828654,9.9,0.8,4.5

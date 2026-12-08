@@ -1,0 +1,115 @@
+# GPC-01 Phase 2 (SPEC.md): the window, the groups and the acquisition plan's bands, once.
+# Strategy rules are SPEC §3; the thresholds the backtests read are added here when they are built.
+
+window:  # SPEC §4
+  start: 2018-01-02
+  end: 2026-11-30      # the last session of November 2026: end-of-test liquidation
+  data_end: 2026-12-03 # the ORD closes' last day
+
+groups:  # SPEC §3, from the mandate
+  A: [F, SOFI, T, PFE, INTC, TLT, XLF]
+  B: [TLT, IWM, SPY, SOFI, GLD, XLF]
+  C: [XSP, IWM, SPY, TLT]
+  D: [SPY]
+
+# A name's options can't be asked before it listed. SOFI began trading as SOFI on 2021-06-01
+# (before that the SPAC IPOE); its options' first listing is measured by stage 0.
+listed_from:
+  SOFI: 2021-06-01
+
+# Strike steps assumed by the estimate, in dollars, (fine, coarse): near the money (< 150 days)
+# and far (>= 150 days). Stage 0 measures the real steps per name and period; the pull asks the
+# measured grid. The estimate's low end uses the coarse step, its high end the fine one.
+steps:
+  near:
+    F: [0.5, 1.0]
+    SOFI: [0.5, 1.0]
+    T: [0.5, 1.0]
+    PFE: [0.5, 1.0]
+    INTC: [0.5, 1.0]
+    TLT: [0.5, 1.0]
+    XLF: [0.5, 1.0]
+    GLD: [0.5, 1.0]
+    IWM: [1.0, 1.0]
+    SPY: [1.0, 1.0]
+    XSP: [1.0, 1.0]
+  far:
+    F: [1.0, 2.5]
+    SOFI: [1.0, 2.5]
+    T: [1.0, 2.5]
+    PFE: [1.0, 2.5]
+    INTC: [1.0, 2.5]
+    TLT: [1.0, 5.0]
+    XLF: [1.0, 1.0]
+    GLD: [1.0, 5.0]
+    IWM: [1.0, 5.0]
+    SPY: [5.0, 5.0]
+    XSP: [5.0, 5.0]
+  far_from_days: 150
+
+vol:  # the band's sigma: trailing realized vol of adjusted closes, floored
+  sessions: 60
+  floor: 0.10
+
+# DATA_PLAN §3: each pull stage. A band asks every listed strike from S·exp(z_lo·σ·√τ) to
+# S·exp(z_hi·σ·√τ), and at least `min_steps` steps each side of the money where the band crosses
+# it. Each contract's daily bars run from the first decision that needs it to its expiry (or
+# data_end). Schedules: week_open (each week's first session), after_monthly (the first session
+# after each monthly expiry), quarterly (after the Mar, Jun, Sep and Dec monthlies).
+# Expiries: week_final (that week's last session), monthly_k (the k-th monthly after the
+# decision), monthly_nearest (the monthly nearest `days`), january_nearest (the January monthly
+# nearest `days`, at least `min_days` away).
+stages:
+  W7:
+    purpose: weekly shorts for the original wheel and the original PMCC (A1, A4)
+    names: [F, SOFI, T, PFE, INTC, TLT, XLF]
+    schedule: week_open
+    expiry: {rule: week_final}
+    bands: {P: [-1.5, 0.25], C: [-0.25, 1.5]}
+    min_steps: 3
+  M30P:
+    purpose: ~30-day puts for the 30-day wheel, put writing and put spreads (A2, A3, C1, C2)
+    names: [F, SOFI, T, PFE, INTC, TLT, XLF, IWM, SPY, XSP]
+    schedule: after_monthly
+    expiry: {rule: monthly_k, k: 1}
+    bands: {P: [-1.5, 0.25]}
+    min_steps: 3
+  M30C:
+    purpose: ~30-day calls for the wheel's calls, the 30-day PMCC's shorts, calendar and diagonal fronts and condor calls (A2, A5, B1, B2, C2)
+    names: [F, SOFI, T, PFE, INTC, TLT, XLF, IWM, SPY, GLD, XSP]
+    schedule: after_monthly
+    expiry: {rule: monthly_k, k: 1}
+    bands: {C: [-0.25, 1.5]}
+    min_steps: 3
+  Q90:
+    purpose: ~90-day backs for the calendar and the diagonal (B1, B2)
+    names: [TLT, IWM, SPY, SOFI, GLD, XLF]
+    schedule: after_monthly
+    expiry: {rule: monthly_k, k: 3}
+    bands: {C: [-1.0, 0.25]}
+    min_steps: 2
+  H90:
+    purpose: SPY's ~90-day bear put spreads, renewed quarterly (D1)
+    names: [SPY]
+    schedule: quarterly
+    expiry: {rule: monthly_k, k: 3}
+    bands: {P: [-1.5, 0.0]}
+    min_steps: 2
+  L180:
+    purpose: the original PMCC's ~180-day ~0.80-delta long calls (A4)
+    names: [F, SOFI, T, PFE, INTC, TLT, XLF]
+    schedule: week_open
+    expiry: {rule: monthly_nearest, days: 180}
+    bands: {C: [-1.5, -0.3]}
+    min_steps: 0
+  LEAP:
+    purpose: January LEAPS ~0.80-delta calls for the 30-day PMCC and the standalone long call (A5, A6)
+    names: [F, SOFI, T, PFE, INTC, TLT, XLF]
+    schedule: after_monthly
+    expiry: {rule: january_nearest, days: 400, min_days: 300}
+    bands: {C: [-1.5, -0.3]}
+    min_steps: 0
+
+pull:
+  seconds_per_ric: [0.06, 0.2]  # Phase 1's measured range (GPC pull.py)
+  discovery_per_month: 3        # RICs asked per name, month and right to measure the strike step

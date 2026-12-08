@@ -132,6 +132,11 @@ gpc-pull *ARGS:
 gpc *ARGS:
     {{uv}} python -m research.greek_portfolio_construction.cli {{ARGS}}
 
+# GPC-01 Phase 2 from the caches only (no network): `just gpc2 coverage`, `just gpc2 plan` →
+# research/greek_portfolio_construction/phase2/results/
+gpc2 *ARGS:
+    {{uv}} python -m research.greek_portfolio_construction.phase2.cli {{ARGS}}
+
 # ORD's research from the cache only (no LSEG): discovery, friction, dev IDS, validate IDS, ledger,
 # select, final, report → research/option_return_discovery/results/
 ord *ARGS:

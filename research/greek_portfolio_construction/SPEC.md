@@ -6,6 +6,10 @@ course's decisions (`TD`, `LD`, `WD`, `DEC`) and the other studies' decisions (`
 `IF`) decide nothing here; this study's decisions are the `GP-nn` entries at the end. FTG-01,
 IFA-01 and MPE-01 stay closed.
 
+**Phase 2** (the systematic strategy comparison, mandate of 2026-12-08) lives in `phase2/`: its
+protocol is `phase2/SPEC.md`. Its corrections to Phase 1 (`phase2/SPEC.md` §2) will land here as
+dated `GP` entries.
+
 **Phase 1 is a feasibility screen, not a backtest.** It describes the opportunity space: which
 underlyings and option structures can be run, what they cost, what Greek exposure they carry, what
 capital and margin they need, and what can go wrong. The research owner chooses Phase 2's
