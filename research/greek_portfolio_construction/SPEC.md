@@ -1,0 +1,381 @@
+# GPC-01 — Greek-driven portfolio construction. Phase 1: underlying and strategy suitability
+
+The PO's mandate, received 2026-12-08 ("GPC-01 — Greek-Driven Portfolio Construction, Phase 1:
+Underlying and Strategy Suitability"). It is a personal research project, not course work. The
+course's decisions (`TD`, `LD`, `WD`, `DEC`) and the other studies' decisions (`CR`, `ORD`, `FT`,
+`IF`) decide nothing here; this study's decisions are the `GP-nn` entries at the end. FTG-01,
+IFA-01 and MPE-01 stay closed.
+
+**Phase 1 is a feasibility screen, not a backtest.** It describes the opportunity space: which
+underlyings and option structures can be run, what they cost, what Greek exposure they carry, what
+capital and margin they need, and what can go wrong. The research owner chooses Phase 2's
+candidates. Nothing here is a trade recommendation, and nothing here recommends moving money or
+using margin (mandate §3).
+
+**This file was written on 2026-12-08, before the snapshot (§4) was pulled.** Its rules were fixed
+before any current quote was seen. They change only through a dated `GP` entry that says what had
+been seen at the time.
+
+## 1. Restrictions (from the mandate)
+
+The study does none of the following: strategy backtests, parameter optimisation, machine
+learning, new directional signals, large historical options downloads, production deployment, or
+changes to existing strategy code. It imports the existing studies' fetch helpers and never edits
+them.
+
+## 2. What the study measures
+
+- **Underlyings** (`UNDERLYING_SUITABILITY.md`, `results/underlyings.csv`): price, trading volume,
+  historical volatility, beta to SPY, gap and tail moves, dividends, earnings cadence,
+  concentration, the option chain's spreads, open interest and volume, strike steps, listed
+  expiries, deep-ITM LEAPS, history coverage, multiplier and settlement.
+- **Structures** (`STRATEGY_SUITABILITY.md`, `results/positions.csv`,
+  `results/position_scenarios.csv`): for each underlying, one representative executable position
+  per strategy family (§6). Each position reports its entry at the mid and at the natural price
+  (GP-07), Greeks, dollar delta, exposure per dollar committed, maximum loss, and the stress grid
+  (§7).
+- **Capital** (`CAPITAL_AND_MARGIN.md`, `results/screen.csv`): each position's requirement under
+  scenarios A, B and C (§8), the share of equity and of the $3,000 sleeve it puts at risk, its
+  minimum practical account size, and its group (§9).
+- **Coverage and limitations:** `DATA_COVERAGE.md`.
+
+## 3. Universe (GP-02)
+
+The universe is fixed before the snapshot. It was chosen by category, not by share price or past
+returns (mandate §4).
+
+| Class | Names |
+| --- | --- |
+| Broad-market ETFs | SPY, QQQ, IWM, DIA, EFA, EEM |
+| Diversifier ETFs | TLT, GLD |
+| Sector ETFs | XLF, XLE, XLK, XLV, XLU, XLP, XLI, XLY, SMH, KRE |
+| Lower-priced equities | F, BAC, T, PFE, INTC, VZ, KMI, SOFI |
+| Established large caps | AAPL, MSFT, JPM, XOM, KO, WMT |
+| Existing research benchmarks | NVDA, TSLA (with QQQ and SPY above) |
+| Index comparison | XSP (Mini-S&P 500: European, cash-settled; outside the mandate's "equities and ETFs", included only as a comparison for its settlement mechanics) |
+
+Equity and ETF options are American-style and physically settled, 100 shares a contract. XSP
+options are European-style, cash-settled, with a $100 multiplier.
+
+## 4. Data (GP-01)
+
+### 4.1 Existing caches (no network)
+
+| Cache | Content | Used for |
+| --- | --- | --- |
+| `data_cache/ord/` | Daily closes since mid-2017 for ~90 stocks and 8 ETFs; daily bid, ask, OI, IV and delta for ATM and ±5% contracts ~30 and ~60 days out, 2018–2026; dividends; earnings dates | Historical spreads, IV against later realized vol, history coverage |
+| `data_cache/corp/` | S&P 500, XSP, VIX, 3-month T-bill since Dec 2007; XSP and SPXW weekly chains 2018–2026 | The risk-free rate, XSP history |
+| `data_cache/probes/*_20260927.json` | Strike steps and long-dated spreads for 12 names | A cross-check of the snapshot's strike steps |
+| `data_cache/{NVDA,QQQ,TSLA}/` | Hourly chains, 2026 | History coverage |
+
+### 4.2 The bounded snapshot (`just gpc-pull`, LSEG, platform session)
+
+Everything lands in the gitignored `data_cache/gpc/`, one file per part, and is never overwritten.
+An outage aborts the pull and writes nothing for the part in progress. The pull shows its
+`--plan-only` estimate first (CLAUDE.md › LSEG access). Its parts run in this order:
+
+1. **Bars:** each underlying's daily `TRDPRC_1`, `HIGH_1`, `LOW_1` and `ACVOL_UNS` from
+   2020-12-01 to the snapshot session, split-adjusted, in every candidate RIC spelling. The
+   spelling with the most bars is kept.
+2. **Field check:** one live SPY contract (the January 2027 monthly at SPY's close, rounded to
+   $5), daily, with `ACVOL_UNS` added to the option fields. If LSEG doesn't carry the field on
+   daily option bars, volume is dropped from the option request. It is reported as unavailable;
+   it is never recorded as zero.
+3. **Reference data:** ex-dividend dates and gross amounts (`TR.DivExDate`,
+   `TR.DivUnadjustedGross`) and earnings report dates (`TR.EPSActReportDate`, quarterly), from
+   2023.
+4. **Discovery:** the ATM call (strike candidates per §4.3) of each expiry in §4.4, on the
+   snapshot session. An expiry is "listed" when any candidate answers. If none answers, the
+   expiry is recorded as "unconfirmed", not as unlisted: the strike guess may have missed.
+5. **Grid:** each tenor's expiry, which is the listed expiry nearest the target DTE (§5), at the
+   z-levels of §4.3.
+6. **Wings:** strike steps beside the T30 short strikes, and beside the LEAPS deep-ITM call (§4.3).
+7. **Depth:** for history coverage, the ATM call of the December 2024 and December 2021 monthly
+   expiries, 30 calendar days before expiry, on unadjusted closes.
+8. **Closing bar (GP-06):** every contract kept by parts 4 to 6, its hourly `BID` and `ASK` on
+   `D`.
+
+**The snapshot session `D`** is the last NYSE session before the pull's run date. Option fields are
+`BID`, `ASK`, `MID_PRICE`, `TRDPRC_1`, `OPINT_1`, `IMP_VOLT`, `DELTA` and, if part 1 allows,
+`ACVOL_UNS`. They are daily bars from `D − 8` calendar days to `D`.
+
+**A contract's quote** is the final bid and ask of its 15:00 to 16:00 ET hourly bar on `D`, the
+last quote before the close, when that bid and ask are two-sided. Otherwise it is the daily bar's
+final bid and ask on `D`, which can be a quote from after the close (GP-06). Both are reported.
+LSEG doesn't promise either is the NBBO (LDG §4.14).
+
+### 4.3 Strike targets
+
+- **z-levels:** a target strike is `K = S · exp(z · σ · √τ)`. `S` is the underlying's close on
+  `D`, `τ` is calendar days to expiry ÷ 365, and `σ` is the expiry's ATM implied vol (the
+  discovery call's mid, §6.1). If that vol doesn't solve, `σ` is 60-session realized vol, with a
+  10% floor. In a lognormal approximation, a put at `z` has `|Δ| ≈ N(z)`, so −0.5 ≈ 0.31,
+  −0.75 ≈ 0.23, −1.0 ≈ 0.16 and −1.5 ≈ 0.07.
+- **Per tenor:** puts at z ∈ {−1.5, −1.0, −0.75, −0.5, −0.25, 0}, calls at z ∈ {0, 0.25, 0.5,
+  0.75, 1.0}, and, at T90, T180 and LEAP only, deep-ITM calls at z ∈ {−0.5, −1.0, −1.5}. T7 asks
+  puts at {−1.0, −0.5, 0} and calls at {0, 0.5, 1.0} only.
+- **Candidates:** each target is rounded to the listing grid most likely at its price, then to
+  coarser and finer grids. They are asked in order, one round each, and the first that answers is
+  kept (ORD's method). Under $25 the grids are $0.50, $1 and $2.50; under $100 they are $1, $2.50,
+  $5 and $0.50; under $250 they are $2.50, $5, $1 and $10; above that they are $5, $10, $2.50 and
+  $25. From T180 on, the order starts coarse.
+- **Wings (strike granularity):** at T30, strikes at offsets {0.5, 1, 2, 2.5, 5, 10} below the puts
+  kept at z = −0.5 and −0.75, and above the calls kept at z = 0.5 and 0.75. Only offsets between
+  0.1% and 5% of `S` are asked, and only those that land on a whole cent. At LEAP, the same
+  offsets are asked above the call kept at z = −1.0. The smallest offset that answers is the
+  listed step there.
+
+### 4.4 Expiries asked in discovery
+
+These expiries count from Mon 2026-12-07, the expected `D`. A monthly expiry is the third Friday,
+or the Thursday before it when that Friday is an NYSE holiday:
+
+- **Weeklies:** Fri 2026-12-11, Thu 2026-12-31 (Fri Jan 1 is a holiday), Fri 2027-01-08.
+- **Monthlies:** 2026-12-18, 2027-01-15, 2027-02-19, 2027-03-19, 2027-04-16, 2027-06-17 (Fri Jun
+  18 is Juneteenth observed), 2027-09-17 and 2027-12-17.
+- **LEAPS:** 2028-01-21 and 2029-01-19.
+
+## 5. Tenors
+
+| Tenor | Target DTE | Chosen expiry |
+| --- | --- | --- |
+| T7 | 7 | the listed expiry nearest 7 days (a tie goes to the later one) |
+| T30 | 30 | nearest 30 |
+| T60 | 60 | nearest 60 |
+| T90 | 90 | nearest 90 |
+| T180 | 180 | nearest 180 |
+| LEAP | ≥ 300 | the listed January LEAPS nearest 400 days |
+
+The mandate asks for 7, 30, 60, 90 and 180 DTE. The study reports the exact DTE it got, because
+monthly expiries can't land on all of them.
+
+## 6. Pricing, Greeks and representative structures (GP-03, GP-04)
+
+### 6.1 Pricing and Greeks
+
+- **Model:** Black-Scholes-Merton with a continuous dividend yield, European. American early
+  exercise is ignored, and this is labelled wherever it matters (deep-ITM puts, short calls before
+  an ex-dividend date).
+- **Inputs:** `S` is the close on `D`. `τ` is calendar days ÷ 365. `r` is the 3-month T-bill on
+  the cache's last day. `q` is the trailing 12-month gross dividends ÷ `S` (XSP uses SPY's).
+- **Implied vol:** each leg's IV is solved from its mid by bisection. A mid outside the model's
+  no-arbitrage bounds leaves the IV unsolved; LSEG's `IMP_VOLT` is then used and marked as the
+  source. A leg with neither has no Greeks, and the position is marked incomplete.
+- **Units:**
+  - Delta is in shares (contracts × 100 × Δ); dollar delta is delta × `S`.
+  - Beta-weighted dollar delta is dollar delta × the name's 3-year daily beta to SPY.
+  - Gamma is the change in delta for a $1 move. Theta is dollars per calendar day. Vega is dollars
+    per vol point.
+- **Fills (PO, GP-07):**
+  - Each option leg fills at its quote's mid, and stock fills at the close.
+  - Commissions are $0.65 a contract, $0 for stock, and $0 for exercise or assignment (GP-03; PO,
+    2026-12-08).
+  - The natural entry, buying at the ask and selling at the bid, is reported beside the mid fill.
+  - The round-trip natural spread, Σ (ask − bid) × 100 over the legs, is reported as friction and
+    used in §9's grouping as liquidity evidence.
+
+### 6.2 Structures (one unit each, all from the snapshot on `D`)
+
+"Δ≈x" means the listed contract whose model delta is nearest x in absolute value. A tie goes to
+the farther OTM contract. Every short leg's strike must differ from its long leg's.
+
+| ID | Family | Legs |
+| --- | --- | --- |
+| S01 | Cash-secured put | short T30 put Δ≈0.30 |
+| S02 | Covered call | 100 shares, short T30 call Δ≈0.30 |
+| S03 | Wheel | S01's put; on assignment, 100 shares at its strike and S02's call. Capital is the larger of the two phases'; Greeks are reported for the put phase, and S02 shows the call phase |
+| S04 | Baseline PMCC | long LEAP call Δ≈0.80 (T180 if there's no LEAP), short T30 call Δ≈0.30, short strike above long strike |
+| S05 | Long ITM call | long LEAP call Δ≈0.80 (T180 if there's no LEAP) |
+| S06 | Calendar | short T30 call and long T90 call at the same strike: the common strike nearest `S` |
+| S07 | Diagonal | long T90 call Δ≈0.70, short T30 call Δ≈0.30 |
+| S08 | Debit spread | bull call spread, T30: long Δ≈0.50, short Δ≈0.30 |
+| S09 | Credit spread | bull put spread, T30: short Δ≈0.30, long Δ≈0.16 |
+| S10 | Credit spread, narrow | S09's short put, long at the nearest lower listed strike from the wings |
+| S11 | Iron condor | T30: short put and call Δ≈0.20 (among strikes with a z-level strike beyond them), long put and call at that next z-level strike out (§4.3) |
+| S12 | Iron condor, narrow | S11's shorts, longs at the nearest listed strike out from the wings |
+| S13 | Short strangle | T30: short put and call Δ≈0.20 (undefined risk; scenarios B and C only) |
+| S14 | Long straddle | T30: long call and put at the common strike nearest `S` |
+| S15 | Portfolio hedge | bear put spread, T90: long Δ≈0.30, short Δ≈0.16; broad-market names only (SPY, QQQ, IWM, DIA, XSP) |
+
+S13–S15 are mandate §6's "other simple structures with economically justified Greek exposures":
+S13 holds short gamma and short vega with no wings, S14 holds long gamma and long vega, and S15 is
+the core portfolio's crash insurance.
+
+## 7. Stress and scenario grid
+
+- **Stress (`positions.csv`):** shocks to `S` with a parallel shift in every leg's IV. They are
+  −30% (+25 vol points), −20% (+15), −10% (+8), −5% (+4), unchanged (0), +5% (−2), +10% (−3)
+  and +20% (−2), plus the name's own worst 5-session move since 2020-12 with the vol shift of the nearest listed
+  shock. Each is valued one day after `D` and at the first short leg's expiry; longer-dated legs
+  are valued by BSM at the shifted IV. IVs are floored at 1%. The stress loss is the worst P&L
+  across the grid. The unchanged case is there because long premium (straddles, long calls,
+  debit spreads) loses most when nothing moves. These are illustrative stresses, not probabilities.
+- **Scenario grid (`position_scenarios.csv`):** P&L, delta, gamma, theta and vega at price moves
+  of −20%, −10%, −5%, 0, +5%, +10% and +20%, at vol shifts of −5, 0 and +10 points, and at 0 and 7
+  days and at the first short expiry. It covers eight representative names, one or two per class:
+  SPY, IWM, XSP, XLF, XLE, F, BAC and NVDA (the repository's 500 KB file limit bounds the grid).
+
+## 8. Capital scenarios and margin (GP-03)
+
+The rules are the Reg T and CBOE minimum strategy-based requirements. Schwab's house requirements
+may be higher, and the account's options approval level is not yet known, so every figure is
+"illustrative, pending the PO's account details" (mandate §3).
+
+- **A — $3,000 standalone, no borrowing, no outside collateral:**
+  - The account is margin-enabled but never borrows (PO, 2026-12-08, GP-03), so defined-risk
+    spreads are permitted. A pure cash account would allow only long options, cash-secured puts
+    and covered calls; the documents note that as a caveat.
+  - Every position is fully cash-secured. Its requirement is the cash that covers the worst case:
+    the strike × 100 for a short put, the share cost for a covered call, the debit for long
+    premium, and width × 100 for a credit spread.
+  - In every case the premium received is applied.
+  - Undefined-risk short options are not allowed.
+- **B — $14,000 Reg T margin account; $3,000 sleeve; no intentional debit:**
+  - Defined-risk positions need the same requirement as in A.
+  - A naked short option's requirement is the premium + 20% of the underlying (15% for XSP)
+    − the OTM amount, with a minimum of the premium + 10% of the strike (put) or of the
+    underlying (call).
+  - A position fits B when its requirement fits the sleeve **and** an assignment can't force a
+    debit beyond the sleeve's cash: a put's strike × 100 must not exceed the sleeve. XSP's puts
+    are cash-settled and deliver no shares, so the rule doesn't bind them.
+  - FINRA's $2,000 margin-account minimum is met.
+- **C — B plus borrowing against the illustrative core portfolio:**
+  - The core portfolio is $11,000 of marginable, fully paid securities with beta 1.0 to SPY
+    (illustrative).
+  - Stock and long options of 9 months or less need 100% of their cost in A and B, and 50% (stock
+    only) in C. A long option of more than 9 months needs 75% of its cost in C.
+  - Maintenance is 30% of long stock (Schwab's common house rate; FINRA's minimum is 25%).
+  - Margin interest is 11.5% a year on any debit (illustrative).
+  - The capacity for option requirements is the excess equity:
+    `14,000 − 0.30 × 11,000 = 10,700`.
+  - For each structure, C reports one unit, and the units the $3,000 sleeve would carry at Reg T
+    requirements ("levered units"). Both are stressed with the core portfolio falling −10%, −20%
+    and −30% alongside the structure's underlying, moved by beta × the market move with §7's vol
+    shifts. The study reports the equity left, the maintenance requirement, any margin call and
+    whether the core portfolio would have to be sold.
+- **Minimum practical account size:**
+  - The bare minimum is the larger of the one-unit requirement and, for margin structures, the
+    $2,000 minimum.
+  - The risk-budget sizes are the account sizes at which one unit's worst stress loss (§7) is 5%,
+    10% and 25% of equity. The theoretical maximum loss sits beside them: for a short put or a
+    covered call it is the stock going to zero, which would make every budget size a multiple of
+    the notional and hide the differences the stress grid shows.
+  - These are comparisons, not cutoffs (mandate §8).
+
+## 9. Groups (GP-05)
+
+Each (underlying, structure) row is put in one group, with its reason written beside it. This is a
+grouping, not a score: no row is dropped from the record.
+
+1. **Structurally unsuitable under the examined configurations:** a leg has no two-sided quote on
+   `D`, or one unit's requirement exceeds every scenario (A: $3,000; B: the sleeve, with the
+   assignment rule; C: the $10,700 excess equity).
+2. **Potentially suitable at higher capital:** one unit fits only C's borrowing capacity, not the
+   $3,000 sleeve in A or B.
+3. **Worth investigating with additional evidence:** one unit fits A or B, but the liquidity or the
+   risk evidence is thin. Any of these places a row here:
+   - a leg's open interest is under 100;
+   - the round-trip natural spread is more than 25% of the position's maximum profit (or of its
+     debit, for long premium);
+   - the risk is undefined (S13).
+4. **Potentially executable now:** one unit fits A or B, every leg has open interest of at least 100,
+   and the round-trip friction is 25% or less.
+
+The thresholds of 100 contracts and 25% sort rows into groups. They are not quality gates (mandate
+§2). Fills are at the mid (GP-07), but the spread still counts here as evidence of liquidity (PO,
+2026-12-08). The documents discuss each family's group across underlyings and give the evidence behind it.
+
+## 10. Deliverables and commands
+
+- `just gpc-pull --plan-only` gives the estimate; `just gpc-pull` fetches the snapshot into
+  `data_cache/gpc/`.
+- `just gpc run` works from the caches only. It writes `results/underlyings.csv`,
+  `results/positions.csv`, `results/position_scenarios.csv`, `results/screen.csv` and
+  `results/summary.md`, the tables the four documents quote.
+
+## Decisions
+
+### GP-01 · Bounded LSEG requests · PO (2026-12-08, the mandate)
+
+The mandate's §5 reads: "Use existing caches and bounded LSEG requests wherever possible."
+`just gpc-pull` is that request, sized in §4.2, and shown as a `--plan-only` estimate before it
+runs. It is a current snapshot plus two depth samples per name. It is not a historical options
+download (mandate §11).
+
+- **Approved (PO, 2026-12-08):** the estimate was about 5,200 RICs (bars 159, field check 2,
+  reference 100, discovery 637, grid 3,430, wings 700, depth 148), roughly 5 to 17 minutes.
+
+### GP-02 · The universe · ENG (2026-12-08)
+
+§3's list was chosen by category before any snapshot was taken. Lower-priced names are included
+because a $3,000 account can secure a put only below a $30 strike. Large caps and NVDA are
+included as comparisons, and XSP for its cash settlement. The PO may add or drop names before
+Phase 2.
+
+### GP-03 · Costs, rates and margin assumptions · ENG; costs and scenario A settled by the PO (2026-12-08)
+
+- **Costs (PO, 2026-12-08):** $0.65 a contract; $0 for stock trades, exercise and assignment.
+- **Scenario A's account (PO, 2026-12-08):** margin-enabled, never borrowing, so defined-risk
+  spreads are allowed and fully cash-secured. A pure cash account is noted as a caveat.
+- **Margin rates:**
+  - Reg T and CBOE minimums: 20% / 10% for naked equity options, 15% / 10% for broad index
+    options, 50% initial for stock, 75% for long options of more than 9 months.
+  - Maintenance is 30% of long stock, Schwab's common house rate.
+  - Margin interest is 11.5% (illustrative).
+- **Rates:** `r` is the 3-month T-bill from CORP's cache.
+- **Open:** the real holdings, their marginability and the approval level all wait for the PO
+  (mandate §3).
+  Until then, every capital figure is labelled illustrative.
+
+### GP-04 · Representative structures · ENG (2026-12-08)
+
+§6.2's legs are conventional, untuned choices (Δ≈0.30 for short premium, Δ≈0.80 for the PMCC's
+long leg, 30-day shorts). One representative per family is enough for a feasibility screen. They
+are not optimised (mandate §11), and Phase 2 can vary them.
+
+### GP-05 · Grouping rules · ENG (2026-12-08)
+
+§9's rules make the grouping reproducible. Its two thresholds are disclosed conventions. The
+documents discuss every family's group, and the evidence stays in `screen.csv`.
+
+### GP-06 · The closing bar's quote · PO (2026-12-08)
+
+- **Seen:** the first run, with daily final quotes only. Its groups, but no write-up.
+- **Found:** the daily bar's final bid and ask is often a quote from after the close. Most ETF
+  and stock options stop trading at 16:00, and market makers widen their quotes after that.
+  - EFA's ATM call read 0.31 bid against a 2.48 mid, and XLF's read 0.37 against a 3.70 ask.
+  - SPY's and NVDA's stayed tight.
+  - The effect inflated friction and shifted mids.
+- **Asked:** add a bounded pull of every kept contract's hourly bid and ask on `D`, and use the
+  15:00 ET bar's final quote (the live wheel's convention, LD-21)?
+- **Outcome (PO):** yes. The estimate was 2,633 RICs, about 3 to 9 minutes, approved
+  2026-12-08. The daily final quote stays the fallback, and both spreads are reported.
+
+### GP-07 · Fills at the mid; the spread stays as liquidity evidence · PO (2026-12-08)
+
+- **Asked:** the first run priced entries at the natural price (buy at the ask, sell at the bid),
+  as the mandate's §8 reads ("use actual bid/ask quotes").
+- **Outcome (PO):**
+  - Every leg fills at its quote's mid, plus commissions. The quote is the closing bar's
+    (GP-06).
+  - The natural entry is reported beside the mid fill.
+  - The round-trip spread keeps counting as liquidity evidence in §9's grouping.
+  - This amends mandate §8 for Phase 1: the bid and ask set the mid and measure friction, and
+    they are no longer the fill.
+
+### GP-08 · An unchanged-market stress; XSP's cash settlement · ENG (2026-12-08)
+
+- **Seen:** the closing-bar run (GP-06, GP-07), with its groups and per-position figures, while
+  the documents were being written.
+- **Found:**
+  - §7's grid had no unchanged case. Long premium loses most when nothing moves, so SPY's
+    straddle showed a worst stress *gain* and a minimum account of $0.
+  - XSP's put spreads carried $70,000 of "assignment cash", but XSP is cash-settled and delivers
+    no shares.
+- **Changed:**
+  - §7 adds an unchanged shock (0%, no vol shift).
+  - §8's assignment rule no longer binds XSP: its `assignment_cash` is zero. A still secures the
+    strike in cash.
+- **Effect:** neither change moved a row between groups, because the groups depend on A or B
+  fitting and A was unchanged. Long-premium stress figures and minimum account sizes rose.
+  XSP's spreads now fit B.

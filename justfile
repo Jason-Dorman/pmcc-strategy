@@ -120,6 +120,18 @@ ifa-pull *ARGS:
 ifa *ARGS:
     {{uv}} python -m research.institutional_flow_screen.cli {{ARGS}}
 
+# GPC-01's bounded LSEG snapshot (research/greek_portfolio_construction/, SPEC §4.2): bars,
+# dividends, earnings dates, expiry discovery, a strike grid at 7–400 days, wings, two depth
+# samples per name and the kept contracts' 15:00 ET quotes (GP-06) into the gitignored
+# data_cache/gpc/, never overwritten (a rerun resumes).
+# --plan-only first. Credentials as corp-probe's
+gpc-pull *ARGS:
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.greek_portfolio_construction.cli pull {{ARGS}}
+
+# GPC-01 from the caches only (no network): `just gpc run` → research/greek_portfolio_construction/results/
+gpc *ARGS:
+    {{uv}} python -m research.greek_portfolio_construction.cli {{ARGS}}
+
 # ORD's research from the cache only (no LSEG): discovery, friction, dev IDS, validate IDS, ledger,
 # select, final, report → research/option_return_discovery/results/
 ord *ARGS:

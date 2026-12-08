@@ -1,0 +1,103 @@
+# GPC-01 Phase 1 (SPEC.md): every assumption, target and convention, once.
+
+snapshot:  # SPEC §4.2
+  window_days: 8
+  bars_start: 2020-12-01
+  reference_start: 2023-01-01
+  option_fields: [BID, ASK, MID_PRICE, TRDPRC_1, OPINT_1, IMP_VOLT, DELTA]
+  volume_field: ACVOL_UNS
+  field_check_strike_step: 5.0
+
+expiries:  # SPEC §4.4
+  weekly: [2026-12-11, 2026-12-31, 2027-01-08]
+  monthly: [2026-12-18, 2027-01-15, 2027-02-19, 2027-03-19, 2027-04-16, 2027-06-17,
+            2027-09-17, 2027-12-17]
+  leaps: [2028-01-21, 2029-01-19]
+  depth: [2024-12-20, 2021-12-17]
+  depth_days_before: 30
+
+tenors:  # SPEC §5: target calendar days
+  T7: 7
+  T30: 30
+  T60: 60
+  T90: 90
+  T180: 180
+  LEAP: 400
+leap_min_days: 300
+
+grid:  # SPEC §4.3: z-levels, K = S·exp(z·σ·√τ)
+  puts: [-1.5, -1.0, -0.75, -0.5, -0.25, 0.0]
+  calls: [0.0, 0.25, 0.5, 0.75, 1.0]
+  itm_calls: [-0.5, -1.0, -1.5]
+  itm_tenors: [T90, T180, LEAP]
+  short_tenor: T7
+  short_puts: [-1.0, -0.5, 0.0]
+  short_calls: [0.0, 0.5, 1.0]
+  vol_floor: 0.10
+  coarse_from_days: 150
+
+wings:  # SPEC §4.3
+  tenor: T30
+  put_z: [-0.5, -0.75]
+  call_z: [0.5, 0.75]
+  leap_call_z: -1.0
+  offsets: [0.5, 1.0, 2.0, 2.5, 5.0, 10.0]
+  min_fraction: 0.001
+  max_fraction: 0.05
+
+costs:  # GP-03 (to be confirmed by the PO)
+  per_contract: 0.65
+  stock: 0.0
+  assignment: 0.0
+
+margin:  # GP-03: Reg T / CBOE minimums, Schwab house maintenance on stock
+  stock_initial: 0.50
+  stock_maintenance: 0.30
+  naked_equity: 0.20
+  naked_index: 0.15
+  naked_minimum: 0.10
+  leaps_months: 9
+  leaps_requirement: 0.75
+  account_minimum: 2000
+  interest_apr: 0.115
+
+accounts:  # SPEC §8
+  sleeve: 3000
+  core: 11000
+  core_beta: 1.0
+  equity_combined: 14000
+
+stress:  # SPEC §7: (price move, vol-point shift)
+  shocks:
+    - [-0.30, 25]
+    - [-0.20, 15]
+    - [-0.10, 8]
+    - [-0.05, 4]
+    - [0.0, 0]  # unchanged: long premium's worst case at the horizon
+    - [0.05, -2]
+    - [0.10, -3]
+    - [0.20, -2]
+  vol_floor: 0.01
+  market_moves: [-0.10, -0.20, -0.30]
+
+scenario_grid:  # SPEC §7
+  moves: [-0.20, -0.10, -0.05, 0.0, 0.05, 0.10, 0.20]
+  vol_shifts: [-5, 0, 10]
+  days: [0, 7]
+  names: [SPY, IWM, XSP, XLF, XLE, F, BAC, NVDA]  # one or two per class; the file stays < 500 KB
+
+structures:  # SPEC §6.2 (GP-04)
+  short_delta: 0.30
+  condor_delta: 0.20
+  wing_delta: 0.16
+  leap_delta: 0.80
+  diagonal_long_delta: 0.70
+  debit_long_delta: 0.50
+  hedge_long_delta: 0.30
+  hedge_short_delta: 0.16
+  hedge_names: [SPY, QQQ, IWM, DIA, XSP]
+
+groups:  # SPEC §9 (GP-05): grouping conventions, not quality gates
+  min_open_interest: 100
+  max_friction_share: 0.25
+  risk_budgets: [0.05, 0.10, 0.25]
