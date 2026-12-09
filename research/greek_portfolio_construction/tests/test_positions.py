@@ -280,3 +280,101 @@ def test_p1_7_adjacent_only_strikes_serve_s12_wings_and_nothing_else() -> None:
     assert all(k % 2 == 1 for q, _, k in s12 if q > 0)  # the adjacent strikes
     for built in (st.credit_spread(c, tgt), st.strangle(c, tgt), st.condor(c, tgt)):
         assert all(k % 2 == 0 for _, _, k in _strikes(built))
+
+
+# --- GP-23: settlement exposure and the American stress model ----------------------------------
+
+
+def _put(c: Chain, tenor: str, k: float) -> st.Leg:
+    expiry = c.tenor(tenor)
+    assert expiry is not None
+    [p] = [x for x in c.at(expiry, Right.PUT) if x.quote.strike == k]
+    return st.Leg(1, p)
+
+
+def _hedge(c: Chain) -> st.Position:
+    """S15's shape: a long put above a short put, same expiry."""
+    long, short = _put(c, "T90", 45.0), _put(c, "T90", 40.0)
+    return st.Position("S15", st.Family.HEDGE, "XYZ", (long, replace(short, qty=-1)))
+
+
+def test_gp23_a_short_put_covered_at_a_higher_strike_needs_no_settlement_cash() -> None:
+    cfg = load()
+    pos, mkt, cost = _money(_hedge(chain()))
+    req = margin.requirement(pos, mkt, cost, cfg.margin, index=False)
+    assert req.assignment_cash == 4_000.0  # gross: the short's strike × 100
+    assert req.net_settlement == 0.0
+
+
+def test_gp23_a_credit_spread_or_condor_settles_at_its_maximum_loss() -> None:
+    cfg = load()
+    for built in (st.credit_spread(chain(), cfg.targets), st.condor(chain(), cfg.targets)):
+        pos, mkt, cost = _money(built)
+        req = margin.requirement(pos, mkt, cost, cfg.margin, index=False)
+        assert req.assignment_cash > 3_000
+        assert req.net_settlement == pytest.approx(risk.max_loss(pos, cost))
+
+
+def test_gp23_an_unprotected_put_settles_at_its_strike_and_xsp_at_nothing() -> None:
+    cfg = load()
+    for built in (st.csp(chain(), cfg.targets), st.strangle(chain(), cfg.targets)):
+        pos, mkt, cost = _money(built)
+        req = margin.requirement(pos, mkt, cost, cfg.margin, index=False)
+        assert req.net_settlement == req.assignment_cash > 0
+        assert margin.requirement(pos, mkt, cost, cfg.margin, index=True).net_settlement == 0
+
+
+def _leap_call_position() -> st.Position:
+    c = chain()
+    expiry = c.tenor("LEAP")
+    assert expiry is not None
+    [p] = [x for x in c.at(expiry, Right.CALL) if x.quote.strike == 30.0]
+    return st.Position("S05", st.Family.LONG_CALL, "XYZ", (st.Leg(1, p),))
+
+
+def test_gp23_stress_values_an_american_call_at_no_less_than_intrinsic() -> None:
+    """A deep-ITM LEAP call on a 6% yielder after a +20% move: the European model prices it
+    below intrinsic, the American one can't (GP-23 §5)."""
+    pos = _leap_call_position()
+    day1 = DAY + timedelta(1)
+    american_mkt = risk.Market(DAY, SPOT, R, 0.06)
+    european_mkt = risk.Market(DAY, SPOT, R, 0.06, european=True)
+    floor = (SPOT * 1.2 - 30.0) * 100
+    assert risk.value(pos, american_mkt, SPOT * 1.2, -2.0, day1, 0.01) >= floor
+    assert risk.value(pos, european_mkt, SPOT * 1.2, -2.0, day1, 0.01) < floor
+
+
+def test_gp23_xsp_legs_stay_european() -> None:
+    pos = _leap_call_position()
+    leg = pos.legs[0].option
+    assert leg is not None
+    assert leg.iv is not None
+    mkt = risk.Market(DAY, SPOT, R, 0.06, european=True)
+    t = (leg.quote.expiry - DAY).days / 365
+    want = bsm.price(Right.CALL, SPOT, 30.0, t, R, 0.06, leg.iv) * 100
+    assert risk.value(pos, mkt, SPOT, 0.0, DAY, 0.01) == pytest.approx(want)
+
+
+def test_gp23_batched_values_match_one_at_a_time() -> None:
+    pos, mkt, _ = _money(st.calendar(chain(), load().targets))
+    pts = [
+        risk.Point(SPOT * 0.8, 15.0, DAY + timedelta(1)),
+        risk.Point(SPOT, 10.0, DAY + timedelta(1), 0.0),
+        risk.Point(SPOT * 1.2, -2.0, risk.horizon(pos, mkt)),
+    ]
+    got = risk.values(pos, mkt, pts, 0.01)
+    one = [risk.value(pos, mkt, p.spot, p.vol_shift, p.at, 0.01, p.back_shift) for p in pts]
+    assert got == pytest.approx(one)
+
+
+def test_gp23_a_stress_loss_beyond_the_payoff_bound_is_reported_not_clipped() -> None:
+    cfg = load()
+    pos, mkt, cost = _money(st.credit_narrow(chain(), cfg.targets))
+    req = margin.requirement(pos, mkt, cost, cfg.margin, False)
+    bound = risk.max_loss(pos, cost)
+    assert bound is not None
+    got = report.reconcile(pos, req, bound, -(bound + 5.0), 0.65, False)
+    assert got["stress_loss"] == pytest.approx(bound + 5.0, abs=0.01)
+    assert got["model_uncertainty_excess"] == pytest.approx(5.0, abs=0.01)
+    assert "stress_within_max_loss" in str(got["recon_breaks"])
+    assert _recon(pos)["model_uncertainty_excess"] == 0.0

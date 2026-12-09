@@ -15,8 +15,10 @@ The figures are in `results/positions.csv` (one row per name and structure),
 `results/position_scenarios.csv` (the scenario grid for eight names), `results/screen.csv` (fits
 and groups) and `results/summary.md`. All of them are one unit, priced at the mid of the 15:00 ET
 bar on 2026-12-07 (GP-06, GP-07), in an elevated-vol market (`UNDERLYING_SUITABILITY.md` §1). IVs
-and Greeks are solved against the underlying's last trade in the same bar (GP-21). Capital figures
-are illustrative (GP-03).
+and Greeks are solved against the underlying's last trade in the same bar (GP-21). The stress grid
+values American legs with an early-exercise model and XSP's with BSM, and fit rests on the cash an
+assignment needs net of the position's own protection (GP-23). Capital figures are illustrative
+(GP-03).
 
 **Nothing here is a trade recommendation.** The groups sort the opportunity space for Phase 2;
 they don't accept or reject anything (mandate §2).
@@ -25,17 +27,24 @@ they don't accept or reject anything (mandate §2).
 
 | Group | Meaning (SPEC §9) | Rows |
 | --- | --- | --- |
-| E: potentially executable now | One unit fits the $3,000 sleeve in A or B, both its requirement and an early assignment's cash; every leg has open interest ≥ 100; and the round-trip spread is ≤ 25% of the payoff | 65 |
-| I: worth investigating with additional evidence | Fits the sleeve, but a leg's open interest is under 100, the round trip costs more than 25% of the payoff, or the risk is undefined | 161 |
-| H: potentially suitable at higher capital | Fits only C, i.e. only by borrowing against the core portfolio: C's $8,500 of initial capacity covers opening it and its $10,700 of maintenance excess covers holding it | 292 |
+| E: potentially executable now | One unit fits the $3,000 sleeve in A or B: its requirement, the cash an assignment needs net of its own long puts, and (for defined risk) its maximum loss; every leg has open interest ≥ 100; and the round-trip spread is ≤ 25% of the payoff | 77 |
+| I: worth investigating with additional evidence | Fits the sleeve, but a leg's open interest is under 100, the round trip costs more than 25% of the payoff, or the risk is undefined | 271 |
+| H: potentially suitable at higher capital | Fits only C, i.e. only by borrowing against the core portfolio: C's $8,500 of initial capacity covers opening it and its $10,700 of maintenance excess covers holding it | 170 |
 | U: structurally unsuitable | One unit exceeds every scenario, or a leg had no two-sided quote on the snapshot day | 47 |
 
 The 100-contract and 25% marks sort rows into groups; they are not gates.
 
-- Of the 161 "investigate" rows, 69 fail on both open interest and friction, 58 on friction
-  alone, 33 on open interest alone and 1 on undefined risk alone.
-- Of the 292 "higher capital" rows, 122 fit the sleeve on their requirement but not on the cash
-  an early assignment would need: credit spreads, condors and the ETF hedges (§3.4, §3.6).
+- Of the 271 "investigate" rows, 147 fail on both open interest and friction, 88 on friction
+  alone, 35 on open interest alone and 1 on undefined risk alone.
+- Of the 170 "higher capital" rows, 75 fit B's Reg T requirement but not the strike cash an
+  uncovered put's assignment needs: 19 cash-secured puts, 19 30-day wheels, 17 weekly wheels and
+  20 strangles.
+- 122 credit spreads, condors and ETF hedges were "higher capital" under GP-21's rule, which
+  counted every short put's gross strike cash. Under GP-23 their fit rests on their maximum loss,
+  requirement and net settlement cash, all within the sleeve, so they are now "executable now"
+  (11) or "investigate" (111). Each carries a temporary-debit flag beside it: an early assignment
+  would buy $3,100 to $70,000 of shares on a debit until the long put is exercised (§3.4, §3.6;
+  `CAPITAL_AND_MARGIN.md` §4).
 - Of the 47 "unsuitable" rows, 44 exceed even C's opening capacity: covered calls on 12 names, and
   wheels, PMCCs, long calls and strangles on the seven names above $350. Three lacked a quoted leg:
   EFA's two condors and INTC's calendar.
@@ -95,15 +104,15 @@ commits: its requirement in the scenario where it fits.
 | S04w | Weekly PMCC | 1 | 21 | 8 | 5 | $2,111 | 63% | 46% | 65.7 | 86.4 | 2.94 |
 | S05 | Long ITM call | 15 | 4 | 10 | 6 | $2,576 | 6% | 44% | −5.9 | 115.9 | 3.39 |
 | S06 | Calendar | 10 | 24 | 0 | 1 | $361 | 39% | 9% | 66.3 | 351.6 | 0.75 |
-| S07 | Diagonal | 6 | 21 | 8 | 0 | $1,254 | 26% | 35% | 13.9 | 85.8 | 4.90 |
+| S07 | Diagonal | 7 | 20 | 8 | 0 | $1,254 | 26% | 35% | 13.9 | 85.8 | 4.90 |
 | S08 | Debit spread | 10 | 25 | 0 | 0 | $201 | 26% | 7% | −53.2 | 84.8 | 12.69 |
-| S09 | Credit spread | 1 | 4 | 30 | 0 | $349 | 58% | 12% | 32.4 | −96.9 | 4.29 |
-| S10 | Credit spread, narrow | 0 | 5 | 30 | 0 | $75 | 202% | 2% | 23.4 | −80.3 | 4.48 |
-| S11 | Iron condor | 0 | 5 | 29 | 1 | $270 | 194% | 9% | 71.7 | −177.3 | −0.20 |
-| S12 | Iron condor, narrow | 0 | 5 | 29 | 1 | $100 | 247% | 3% | 76.4 | −197.1 | −0.49 |
-| S13 | Short strangle | 0 | 4 | 29 | 2 | $1,474 | 34% | 79% | 49.8 | −121.9 | 0.00 |
+| S09 | Credit spread | 5 | 30 | 0 | 0 | $349 | 58% | 12% | 32.4 | −96.9 | 4.29 |
+| S10 | Credit spread, narrow | 0 | 35 | 0 | 0 | $75 | 202% | 2% | 23.4 | −80.3 | 4.48 |
+| S11 | Iron condor | 2 | 32 | 0 | 1 | $270 | 194% | 9% | 71.7 | −177.3 | −0.20 |
+| S12 | Iron condor, narrow | 1 | 33 | 0 | 1 | $100 | 247% | 3% | 76.4 | −197.1 | −0.49 |
+| S13 | Short strangle | 0 | 4 | 29 | 2 | $1,474 | 34% | 80% | 49.8 | −121.9 | 0.00 |
 | S14 | Long straddle | 8 | 21 | 6 | 0 | $728 | 13% | 18% | −154.7 | 382.8 | 0.88 |
-| S15 | Portfolio hedge | 1 | 0 | 4 | 0 | $487 | 2% | 16% | −22.2 | 500.2 | −12.74 |
+| S15 | Portfolio hedge | 5 | 0 | 0 | 0 | $487 | 2% | 16% | −22.2 | 500.2 | −12.74 |
 
 The capital column is the median of the A requirement (B's for S13). The "worst stress"
 column is the worst P&L across `SPEC.md` §7's grid, including an unchanged market, divided by the
@@ -120,8 +129,8 @@ wheel is executable on F, T and SOFI, and "investigate" on PFE.
   - The covered call needs the shares themselves: $71,500 for SPY, and still $35,500 at C's 50%
     initial margin.
   - In B, a naked put's Reg T requirement is much smaller ($12,300 for SPY, $1,530 for NVDA).
-    The rule that an assignment mustn't force a debit (`SPEC.md` §8), in A and B alike, still
-    keeps it out.
+    The cash its assignment needs, the whole strike with no long put to settle it (`SPEC.md` §8),
+    still keeps it out, in A and B alike.
 - **The Greeks per dollar are the thinnest in the study:** 4 bp of theta and −11 bp of vega a day
   per dollar committed. The whole notional stands behind a 0.30-delta short.
 - **The stress loss is large against the sleeve.** The worst stress is 89% of the sleeve for the
@@ -176,38 +185,49 @@ wheel is executable on F, T and SOFI, and "investigate" on PFE.
     which makes it the natural complement to credit spreads and condors (§4).
   - It is "investigate" on 24 names, on open interest (17) or friction (22). The T90 back month
     is thinly traded away from the index funds and the largest stocks.
-- **The diagonal** tilts the calendar long. It is executable on IWM, TLT, XLF, INTC, KO and NVDA.
+- **The diagonal** tilts the calendar long. It is executable on IWM, TLT, XLF, INTC, VZ, KO and
+  NVDA. VZ's joined under GP-23: valued with early exercise, its T90 call on a 6% yielder is worth
+  more at the short expiry, which lifts the diagonal's modelled maximum profit from $183 to $189
+  and brings its round trip from 25.6% of it to 24.9%.
   On SPY, QQQ, DIA, SMH, AAPL, MSFT, TSLA and XSP one unit needs $3,059 (AAPL) to $6,749 (SMH),
   above the sleeve.
-- **Both are model-dependent.** Each expiry is valued by BSM at its own snapshot IV. Besides the
+- **Both are model-dependent.** Each expiry is valued at its own snapshot IV, by a binomial
+  tree that allows early exercise (GP-23; BSM before it). Besides the
   parallel shifts, the grid now moves the front and back months apart (`SPEC.md` §7): a crash with
   front vol up 25 points and back vol up 10, a front-month event (+10 front), a back-month rise
   (+5 back), front-month relief (−10 front) and a calm (−5 front, −2 back).
   - The day after a front-month event the median calendar loses $138; after the crash with the
-    term shock, $266. A back-month rise gains it $127.
+    term shock, $266. A back-month rise gains it $126.
   - A term shock is the calendar's worst case on 11 of 34 names, and the diagonal's on 2 of 35
     (median worst term-shock loss −$864). On the PMCCs it is the worst case on 3 (S04) and 2
     (S04w) names.
   - Shapes outside these five, such as front vol rising while back vol falls further, could hurt
     more than the grid shows.
+  - Under the European model, TLT's, PFE's and VZ's calendars lost more than their debit after a
+    +20% move, because it valued the deep-ITM back call below intrinsic on these 4–6% yielders.
+    With early exercise none does (`CAPITAL_AND_MARGIN.md` §2.1).
 - **Ex-dividends:** 22 calendars and 22 diagonals have an ex-date before the short call's expiry.
 
 ### 3.4 Defined-risk short premium: S09/S10 credit spreads, S11/S12 iron condors
 
-Here the width sets the requirement, but the assignment sets the group:
+Here the width sets the requirement, the maximum loss and the cash an assignment needs, and
+friction sets the group:
 
-- **The requirement fits everywhere.** Every credit spread and every condor's requirement fits the
-  sleeve (median $349 and $270). The width, not the notional, sets the requirement.
-- **The assignment cash doesn't.** Every short put here is American except XSP's, and an early
-  assignment needs the strike's cash. The rule that it mustn't force a debit (`SPEC.md` §8) binds
-  A and B alike.
-  - Under it, only F's, SOFI's, T's and PFE's spreads and condors fit the sleeve, along with
-    XSP's, whose cash settlement delivers no shares.
-  - The other 30 credit spreads, 30 narrow spreads and 29 condors of each width fit on their
-    requirement but would need a temporary debit if assigned. They are "higher capital"
-    (`CAPITAL_AND_MARGIN.md` §4).
-- **Executable:** only XSP's credit spread (S09). F's, T's, PFE's and SOFI's spreads and condors
-  are "investigate" on friction or open interest, and so are XSP's condors.
+- **Everything fits the sleeve.** Every credit spread and every condor's requirement fits it
+  (median $349 and $270). The width, not the notional, sets the requirement.
+- **Assignment is an operational constraint, not a capital one** (PO, GP-23). Every short put
+  here is American except XSP's, and an early assignment buys the shares at the strike. The long
+  put below it caps what settling that costs at the spread's maximum loss, so the fit rests on
+  that, in A and B alike.
+  - The gross strike cash still exceeds the sleeve on 30 credit spreads of each width and 29
+    condors of each width (every name above $30 except XSP). Those rows carry a temporary-debit
+    flag: the account would hold the shares on a debit until the long put is exercised or the
+    shares sold (`CAPITAL_AND_MARGIN.md` §4).
+  - Under GP-21's earlier rule, which counted that gross cash, they were "higher capital" and
+    only F's, SOFI's, T's, PFE's and XSP's fit the sleeve.
+- **Executable:** the credit spread (S09) on SPY, IWM, TLT, NVDA and XSP; the condor (S11) on SPY
+  and IWM; the narrow condor (S12) on IWM. Every other spread and condor is "investigate", on
+  friction or open interest.
 - **Friction sorts them.** A 30-day 0.30/0.16-delta put spread collects 13–31% of its width as
   credit on 34 of the 35 names, so the round-trip spread is measured against a small payoff.
   - For the credit spread, the round trip is 9–14% of the credit on IWM, SPY, GLD, XSP, QQQ and
@@ -232,8 +252,9 @@ Here the width sets the requirement, but the assignment sets the group:
 
 The strangle is never "executable now", and it is not allowed in A.
 
-- **Fits B on four names only:** F, SOFI, T and PFE, where a put assignment fits the sleeve. Even
-  there it is "investigate", because the call side's risk is unbounded.
+- **Fits B on four names only:** F, SOFI, T and PFE, where the put's strike cash fits the sleeve;
+  it has no long put to settle an assignment. Even there it is "investigate", because the call
+  side's risk is unbounded.
 - **Fits only C on 29 names.** On SPY its $11,417 requirement and on QQQ its $8,560 exceed C's
   $8,500 opening capacity.
 - **Its stress profile is the reason.** In scenario C, a single strangle draws a margin call on 14
@@ -251,14 +272,16 @@ The strangle is never "executable now", and it is not allowed in A.
     +8.7 shares of gamma per $1.
   - Its worst case is an unchanged market: SPY's straddle loses $2,429 of its $3,245 debit if SPY
     is where it started 30 days later.
-- **The portfolio hedge (S15)**, a T90 bear put spread on a broad fund, has 2% friction, but it is
-  executable on XSP only.
-  - SPY's, QQQ's, IWM's and DIA's are "higher capital". Their short put is American, and the
-    assignment rule counts its strike's cash ($24,500–62,500), although the long put, at the
-    higher strike, would cover an assignment if exercised. XSP's is cash-settled.
+- **The portfolio hedge (S15)**, a T90 bear put spread on a broad fund, has 2% friction and is
+  executable on all five funds: SPY, QQQ, IWM, DIA and XSP.
+  - The long put is the higher strike, so exercising it settles an assignment of the short at a
+    profit: it needs no settlement cash (GP-23). SPY's, QQQ's, IWM's and DIA's still carry the
+    temporary-debit flag for the gross strike cash ($24,500–62,500) an early assignment would
+    briefly need. XSP's is cash-settled. Under GP-21's gross rule the four were "higher
+    capital".
   - SPY's spread costs $843. It carries −$10,741 of beta-dollar delta, against the illustrative
     core's +$11,000.
-  - The day after a −30% fall it gains $3,846, against the core's $3,300 loss. At its March 2027
+  - The day after a −30% fall it gains $3,984, against the core's $3,300 loss. At its March 2027
     expiry, after a −10% fall, it gains $2,755.
   - IWM's costs $189 and pays up to $811; XSP's costs $487 and pays up to $2,513.
   - It is insurance: it loses its debit whenever the market doesn't fall by its expiry, and in
@@ -276,7 +299,7 @@ requirements and worst stress losses (`positions.csv`). The pairs show how Greek
 | SPY credit spread (S09) + SPY hedge (S15) | $3,839 | +$728 | +$2.72 | +$20.2 | −0.2 | −$3,839 |
 | IWM credit spread (S09) + IWM hedge (S15) | $1,270 | +$2,474 | +$1.86 | −$1.9 | −0.6 | −$1,270 |
 | IWM condor (S11) + TLT credit spread (S09) | $448 | −$491 | +$2.74 | −$9.8 | −3.6 | −$448 |
-| NVDA diagonal (S07) + NVDA credit spread (S09) | $3,335 | +$17,181 | +$8.26 | +$5.4 | −1.0 | −$2,494 |
+| NVDA diagonal (S07) + NVDA credit spread (S09) | $3,335 | +$17,181 | +$8.26 | +$5.4 | −1.0 | −$2,493 |
 
 What the pairs show:
 
@@ -285,9 +308,8 @@ What the pairs show:
   $1,003 of capital. What remains is short gamma: the pair loses on a large move either way.
 - **The hedge turns a short-put position's crash exposure into a cost.** SPY's credit spread
   alone adds $11,469 of beta-dollar delta, as much again as the whole core. With S15 beside it
-  the pair is nearly delta-flat (+$728) and long vega. But the two together need $3,839, beyond
-  the sleeve, both are "higher capital" for their assignment cash, and the hedge spends 41% of
-  the spread's theta.
+  the pair is nearly delta-flat (+$728) and long vega. Each is "executable now" alone, but the
+  two together need $3,839, beyond the sleeve, and the hedge spends 41% of the spread's theta.
 - **Cross-asset pairs diversify delta, not vega.** The TLT spread's beta-dollar delta is +$65,
   against IWM's −$557, but both legs are short vega. In a general vol spike both lose.
 - **Directional structures stack.** NVDA's diagonal plus a credit spread holds $17,181 of
@@ -312,21 +334,19 @@ month.
 `results/summary.md` › "Groups by name and structure" has the full matrix: 35 names by 17
 structures. Read across it:
 
-- **F and SOFI** have the most "executable now" rows (7 each), then TLT and INTC (5), then IWM and
-  NVDA (4).
+- **IWM** has the most "executable now" rows (8), then F and SOFI (7 each), TLT (6), and SPY,
+  INTC and NVDA (5).
 - **Sector funds** are mostly "investigate" or "higher capital". Six of them have no "executable
   now" row: XLK, XLV, XLI, XLY, SMH and KRE.
 - **The seven names above $350** have the most "unsuitable" rows: SPY and QQQ 8 each, XSP 7,
   DIA 5, SMH and TSLA 4, MSFT 3. Their wheels, PMCCs and long calls exceed even C's
   opening capacity.
-- **"Higher capital" rows** are of three kinds:
+- **"Higher capital" rows** are of two kinds:
   - stock-backed (S01–S03w), stock replacement (S04, S04w, S05) and the strangle (S13), whose
-    requirement or assignment needs C;
-  - credit spreads, condors and the ETF hedges (122 rows), whose requirement fits the sleeve but
-    whose early assignment needs cash it doesn't hold;
+    requirement or the strike cash of an uncovered put needs C;
   - diagonals and straddles on names above $300.
 
-No calendar or debit spread has one.
+No calendar, debit spread, credit spread, condor or hedge has one.
 
 ## 6. The most promising directions for Phase 2
 
@@ -338,8 +358,8 @@ the screen found, what it can't yet say, and what evidence would settle it.
 - **Why it stands out:**
   - On the best-quoted chains (SPY, IWM, XSP) the credit spread and the condor have the lowest
     friction of any premium seller. The spread's requirement is $1,081–2,996 a unit there.
-  - XSP's credit spread is the only premium-selling row in "executable now". SPY's and IWM's are
-    "higher capital", for the assignment cash alone.
+  - The credit spread is "executable now" on SPY, IWM, NVDA, TLT and XSP, and the condor on SPY
+    and IWM (the narrow one on IWM). Under GP-21's gross assignment rule only XSP's spread was.
   - The broad funds have the longest record of IV above later realized vol (65–67% of months).
   - The same chains carry S15, the one structure that offsets the core's beta in a crash.
 - **Shortcomings:**
@@ -349,8 +369,10 @@ the screen found, what it can't yet say, and what evidence would settle it.
     month is the core's worst month.
   - **The premium is small after a crash.** ORD's average IV − RV on SPY is +0.4 points, and the
     5th percentile is −11.
-  - **American early assignment** on SPY and IWM would create a temporary debit. The rule counts
-    it in A and B alike, which is why they are "higher capital".
+  - **American early assignment** on SPY and IWM would create a temporary debit: $70,000 for SPY's
+    spread until its long put is exercised. Its loss stays bounded by the width, so the fit no
+    longer counts it (GP-23), but the row carries the flag, and whether the broker carries the
+    debit, and at what cost, depends on the account's approval and house rules.
   - **The condor's friction** is 15% of its credit on SPY, 18% on XSP, 22% on IWM and 39% or more
     outside the broad funds.
 - **Improvements:**

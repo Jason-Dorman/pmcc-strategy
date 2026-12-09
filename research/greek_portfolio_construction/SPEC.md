@@ -166,9 +166,14 @@ monthly expiries can't land on all of them.
 
 ### 6.1 Pricing and Greeks
 
-- **Model:** Black-Scholes-Merton with a continuous dividend yield, European. American early
-  exercise is ignored, and this is labelled wherever it matters (deep-ITM puts, short calls before
-  an ex-dividend date).
+- **Model:** Black-Scholes-Merton with a continuous dividend yield, European, for IVs and Greeks.
+  American early exercise is ignored there, and this is labelled wherever it matters (deep-ITM
+  puts, short calls before an ex-dividend date).
+- **Revaluation (GP-23):** the stress grid (§7), the multi-expiry maximum profit, scenario C's
+  collateral (§8) and the scenario grid value American legs with a 200-step Cox-Ross-Rubinstein
+  tree that allows early exercise at every step (`american.py`), on the same continuous yield, so
+  no American leg is worth less than its intrinsic value. XSP's legs, European and cash-settled,
+  stay on BSM.
 - **Inputs:** `S` is the underlying's last trade in the 15:00 ET hourly bar on `D`, the same hour
   as the option quotes (GP-21, P1-4). The daily close is used only where that bar is missing, and
   `results/timestamp_reconciliation.csv` reports what the change moves. `τ` is calendar days ÷ 365. `r` is the 3-month T-bill on
@@ -224,7 +229,8 @@ the core portfolio's crash insurance.
   −30% (+25 vol points), −20% (+15), −10% (+8), −5% (+4), unchanged (0), +5% (−2), +10% (−3)
   and +20% (−2), plus the name's own worst 5-session move since 2020-12 with the vol shift of the nearest listed
   shock. Each is valued one day after `D` and at the first short leg's expiry; longer-dated legs
-  are valued by BSM at the shifted IV. IVs are floored at 1%. The stress loss is the worst P&L
+  are valued at the shifted IV (§6.1: American legs by the tree, XSP's by BSM). IVs are floored at
+  1%. The stress loss is the worst P&L
   across the grid. The unchanged case is there because long premium (straddles, long calls,
   debit spreads) loses most when nothing moves. These are illustrative stresses, not probabilities.
 - **Front and back shocks (GP-21, P1-6):** a position with legs in more than one expiry (S04,
@@ -238,7 +244,9 @@ the core portfolio's crash insurance.
   cash-secured put's requirement is (strike − premium) × 100 plus commission. A row that fails a
   check is listed in `summary.md`, not hidden. For positions with American shorts or legs in more
   than one expiry, the maximum loss is the option payoff at the first short expiry; it excludes
-  assignment, financing, legging and forced liquidation, and the row says so.
+  assignment, financing, legging and forced liquidation, and the row says so. The stress loss is
+  never clipped to the payoff bound: what exceeds it is reported as `model_uncertainty_excess`
+  (GP-23).
 - **Scenario grid (`position_scenarios.csv`):** P&L, delta, gamma, theta and vega at price moves
   of −20%, −10%, −5%, 0, +5%, +10% and +20%, at vol shifts of −5, 0 and +10 points, and at 0 and 7
   days and at the first short expiry. It covers eight representative names, one or two per class:
@@ -264,13 +272,22 @@ may be higher, and the account's options approval level is not yet known, so eve
   - A naked short option's requirement is the premium + 20% of the underlying (15% for XSP)
     − the OTM amount, with a minimum of the premium + 10% of the strike (put) or of the
     underlying (call).
-  - A position fits B when its requirement fits the sleeve **and** an assignment can't force a
-    debit beyond the sleeve's cash: a put's strike × 100 must not exceed the sleeve. XSP's puts
-    are cash-settled and deliver no shares, so the rule doesn't bind them.
-  - The same assignment rule applies in A (GP-21, P1-2). A position whose requirement fits the
-    sleeve but whose assignment cash doesn't is flagged `fits_a_temp_debit` or
-    `fits_b_temp_debit`: it fits only if the account can carry a temporary debit until the
-    shares are sold or the long leg is exercised.
+  - Five measures are kept apart for every position (PO, GP-23): (1) the maximum theoretical
+    loss; (2) the initial and maintenance requirements; (3) the gross assignment cash, strike ×
+    100 for every short put (`assignment_cash`); (4) the net settlement cash
+    (`net_settlement`), what settling every short put's assignment needs once the position's own
+    long puts are exercised; (5) temporary funding needs (the temporary-debit flags).
+  - Measure 4 pairs each short put with the highest long put left at the same expiry. Covered at
+    the same or a higher strike, it needs nothing; covered lower (a credit spread or condor), the
+    position's maximum contractual loss; uncovered, its strike × 100. XSP's puts are cash-settled
+    and deliver no shares, so measures 3 and 4 are zero for them.
+  - A position fits B when its requirement and its net settlement cash fit the sleeve and, for a
+    defined-risk structure, so does its maximum loss. A naked put's maximum loss is the stock at
+    zero and a strangle's is unbounded; the requirement and the settlement cash bound those.
+  - The same rule applies in A (GP-21, P1-2; GP-23). A position that fits but whose gross
+    assignment cash exceeds the sleeve is flagged `fits_a_temp_debit` or `fits_b_temp_debit`:
+    an early assignment would need a temporary debit until the shares are sold or the long leg
+    is exercised. The flag is an operational constraint reported beside the fit, not part of it.
   - FINRA's $2,000 margin-account minimum is met.
 - **C — B plus borrowing against the illustrative core portfolio:**
   - The core portfolio is $11,000 of marginable, fully paid securities with beta 1.0 to SPY
@@ -306,7 +323,7 @@ grouping, not a score: no row is dropped from the record.
 
 1. **Structurally unsuitable under the examined configurations:** a leg has no two-sided quote on
    `D`, or one unit's requirement exceeds every scenario (A and B: the $3,000 sleeve, with the
-   assignment rule; C: $8,500 of initial buying power to open, $10,700 of maintenance excess to
+   settlement rule of §8; C: $8,500 of initial buying power to open, $10,700 of maintenance excess to
    hold).
 2. **Potentially suitable at higher capital:** one unit fits only C's borrowing capacity, not the
    $3,000 sleeve in A or B.
@@ -467,3 +484,64 @@ documents discuss every family's group, and the evidence stays in `screen.csv`.
       front expiry after the +20% shock. These names yield 4% to 6%, and the European model
       values the deep-ITM back call below intrinsic, where an American call can't fall. The front
       and back shocks don't break the bound on any row.
+
+### GP-23 · Assignment cash net of protection; the American stress model · PO (2026-12-08, Phase 2 SPEC GP-23 §1, §5)
+
+- **Seen:** GP-21's results, and `phase2/SPEC.md` GP-22's question 1 on spreads' assignment cash.
+  No Phase 2 backtest had run.
+- **Decided (PO, `phase2/SPEC.md` GP-23):**
+  - §1: five measures are kept apart for every position, in every account: maximum theoretical
+    loss, collateral, gross assignment cash, net settlement cash after protection, and temporary
+    funding needs. A defined-risk structure isn't "higher capital" because its gross assignment
+    notional exceeds the sleeve: its fit rests on the first, second and fourth. The gross cash
+    and the temporary-debit flags stay beside the fit as operational constraints.
+  - §5: American legs are valued with an American model in the stress estimate; the front and
+    back shocks are kept; payoff limits, modelled losses and model uncertainty are reported
+    apart, and losses are never clipped to a bound.
+- **Changed:**
+  - §8 adds `net_settlement` and fits A and B on the requirement, the net settlement cash and,
+    for defined risk, the maximum loss. The temporary-debit flags now mark fitting rows whose
+    gross cash exceeds the sleeve. C reports both figures and doesn't gate on either (GP-22).
+  - §6.1 and §7: revaluation prices American legs with `american.py`'s tree, XSP's with BSM;
+    Greeks stay on BSM. `positions.csv` adds `model_uncertainty_excess`, the stress loss beyond
+    the payoff bound.
+  - `summary.md` adds a table of gross against net assignment cash by structure.
+  - ENG: the maximum-loss test applies to defined-risk families only (`margin.DEFINED`). Applied
+    to every row, it would have dropped XSP's naked put from B at the larger sleeves (its loss,
+    the index at zero, is $68,000) while passing the strangle, whose loss is unbounded. With it
+    limited to defined risk, no row outside the spreads and hedges changed its fit.
+  - ENG: `underlyings.py` sums ORD's IV−RV gaps in a fixed order; `vrp_mean` had varied in its
+    17th digit between runs.
+- **Effect on the groups:** 123 of 565 rows changed group. Now 77 E, 271 I, 170 H, 47 U (65,
+  161, 292 and 47 before).
+  - 122 rows left H, exactly those GP-21's gross rule had put there: S09 30, S10 30, S11 29,
+    S12 29 and S15's SPY, QQQ, IWM and DIA hedges. 11 went to E (the credit spread on SPY, IWM,
+    TLT and NVDA; the condor on SPY and IWM; the narrow condor on IWM; the four hedges) and 111
+    to I, on friction or open interest. All 122 carry the temporary-debit flag ($3,100 to
+    $70,000 gross).
+  - VZ's diagonal (S07) moved from I to E: valued with early exercise, its T90 call on a 6%
+    yielder lifts the modelled maximum profit from $183 to $189, which brings its round trip
+    from 25.6% to 24.9% of it.
+  - Uncovered puts and strangles are unchanged: their net settlement is their strike cash. 75 of
+    them (19 S01, 19 S03, 17 S03w, 20 S13) fit B's Reg T requirement but not that cash; under
+    GP-21 they carried the temporary-debit flag, now they don't, because the cash is a fit
+    criterion.
+- **Effect on the reconciliation:** 14 rows fail a check, against 12.
+  - Fixed: the three calendars (TLT, PFE, VZ S06). The tree doesn't value the deep-ITM back call
+    below intrinsic.
+  - Unchanged, quotes: XLI and XLY S10 and WMT S12, whose mids imply a credit at or above the
+    width.
+  - Unchanged, cross-strike IVs: EEM S08, XLF and XLV S10, XLE S12, T S11 and S12, by $1.19 to
+    $7.64. In each the short leg's IV is above its long neighbour's (XLF $55 put 21.0% against
+    $54.5 put 18.2%; EEM's short call 41.3% against its long call 24.5%). Each leg keeps its own
+    IV, and a parallel shift keeps the gap, so before expiry the short leg holds more time value
+    than its neighbour and the spread is worth more than its width. Early exercise doesn't touch
+    that, so these persist under the American model, moving by cents.
+  - New, $0.04 to $0.18: XLY S09 and S11, XLU S11 and S12, XLV S12, a day after −30%. The
+    European model had valued the deep-ITM puts below intrinsic, which hid them. Now the put
+    spread is worth its full width, and a short put with the higher IV (XLY) or the condor's call
+    spread, still worth a few cents, puts the total just over the bound.
+  - The excess is reported, not clipped: `model_uncertainty_excess` in `positions.csv` and the
+    "Model excess" column in `summary.md`.
+- **Documents:** `CAPITAL_AND_MARGIN.md` §1–5, `STRATEGY_SUITABILITY.md` §1, §3–6,
+  `UNDERLYING_SUITABILITY.md` §2, §3, §6 and `DATA_COVERAGE.md` §3, §5 updated to the rerun.

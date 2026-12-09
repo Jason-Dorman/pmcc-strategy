@@ -271,14 +271,16 @@ Every rule that daily data adapts keeps an hourly version under the same ID with
 
 - Positions are marked daily at the mid.
 - A contract without a two-sided quote carries its last valid mid, flagged stale. A stale mark
-  never fills.
+  never fills. So does a side whose mids would value it outside its possible values (GP-25 ›
+  Exits › Marks).
 
 ### 5.3 Stale and missing quotes
 
 - **No entry** without a two-sided quote on every leg. The decision is logged as skipped, with
   the reason.
 - **A required exit** (take profit, time, roll, reset) without a quote is retried at each close
-  until it fills.
+  until it fills. It fills side by side (the puts, the calls), each side at a price inside its
+  payoff (GP-25 › Exits).
 - **At expiry**, a position still open settles at intrinsic value against the underlying's
   close.
 - The share of stale marks and retried exits is reported by structure.
@@ -482,16 +484,23 @@ validation. There are no pass/fail thresholds. The research owner chooses what t
 | --- | --- | --- |
 | `SPEC.md` | This protocol | Drafted 2026-12-08 |
 | `DATA_PLAN.md` | Cache coverage, gaps and the acquisition plan | Rerun after stage 0, 2026-12-08 |
-| `DATA_QUALITY.md` | What the pull returned, and the quote-quality checks | Stage 0 and Phase 1's corrections, 2026-12-08; each stage's part after it runs |
-| `FINDINGS.md`, `STRATEGY_COMPARISON.md`, `GREEK_ATTRIBUTION.md` | The results | After the runs |
-| `results/` | Generated tables and equity curves; never hand-edited | Coverage and plan so far |
+| `DATA_QUALITY.md` | What the pull returned, and the quote-quality checks | Stage 0, Phase 1's corrections, the hourly window and step 1, 2026-12-08 |
+| `FINDINGS.md`, `STRATEGY_COMPARISON.md`, `GREEK_ATTRIBUTION.md` | The results | Written 2026-12-08 from `just gpc2 run`, after every GP-25 correction |
+| `results/` | Generated tables and equity curves; never hand-edited | Coverage, plan and the runs (GP-25 lists the files) |
 
 - `just gpc2 coverage` measures what the caches cover, into `results/coverage_*.csv`.
 - `just gpc2 plan` gives the acquisition estimate, into `results/acquisition_plan.csv`.
-- Neither contacts LSEG.
-- `just gpc2-pull [--plan-only]` runs stage 0 (GP-14) into the gitignored `data_cache/gpc2/stage0/`
-  and `data_cache/gpc/`, never overwriting. It is the only Phase 2 command that contacts LSEG. It
-  has run once, and a rerun asks nothing whose file exists.
+- `just gpc2 run [--only NAMES] [--workers N]` runs every strategy, account, benchmark and
+  bootstrap from the caches, into `results/`.
+- None of these contacts LSEG.
+- `just gpc2-pull --stage S [--plan-only]` is the only Phase 2 command that contacts LSEG, for the
+  approved pulls only, into the gitignored `data_cache/gpc2/` (and `data_cache/gpc/` for stage 0),
+  never overwriting; a rerun asks nothing whose file exists:
+  - `stage0` (GP-14), run once;
+  - `hourly`: Group A's hourly window, W7 and L180 (GP-23 §3);
+  - `basis`: stage T, the cost-basis calls A1's W-C3 needs in that window, in rounds until the
+    runs find no new gap (GP-23 §3; GP-25);
+  - `step1`: M30P, M30C, Q90 and H90 (GP-23 §4).
 
 ## Decisions
 
@@ -668,3 +677,241 @@ over- or understates friction on a given day is measured in `DATA_QUALITY.md`, n
        12.5 million rows, 32 MB, 45 to 168 minutes.
      - **Recommendation:** approve it as the next step, with its `--plan-only` estimate shown
        before it runs.
+
+**Answered by the PO, 2026-12-08: GP-23.**
+
+### GP-23 · GP-22's answers, the hourly window, step 1 and the backtests · PO (2026-12-08)
+
+- **Seen:** what GP-22 lists. No Phase 2 backtest had run and no Phase 2 P&L had been seen. The
+  answers were recorded before the hourly pull and step 1 ran.
+- **1. Assignment cash (Q1): approved, widened.** Five measures are kept apart for every position,
+  in every account, the same way:
+  1. the maximum theoretical option-position loss;
+  2. initial and maintenance collateral;
+  3. gross assignment cash (strike × 100 a short put; none for XSP);
+  4. net economic settlement exposure after protection: a short put covered by a same-expiry
+     long put at the same or a higher strike needs none, because exercising the long settles it;
+     an ordinary credit spread's is its maximum contractual loss;
+  5. temporary funding and margin needs (the temporary-debit flags).
+
+  A defined-risk structure is not classed as needing more permanent capital because its gross
+  assignment notional exceeds the options allocation: its fit is judged on measures 1, 2 and 4.
+  Gross assignment cash and the temporary-debit flags stay as separate operational constraints,
+  reported beside the fit. Phase 1's screen is regrouped on this rule.
+  - Resolving an assignment is modelled two ways: closing the stock and selling the protective
+    option at the next close, against exercising the long option. The comparison counts the
+    lost extrinsic value, financing at 11.5%, commissions and the spread paid. Real feasibility
+    depends on the broker's options approval and house requirements. XSP stays cash-settled and
+    European.
+- **2. Quote quality (Q2): approved, as strategy-level validation.** For fixed-payoff,
+  same-expiry structures (verticals, condors), at each execution level separately:
+  - a fill whose credit exceeds the contractual maximum payoff (the width) is rejected;
+  - a non-positive debit where the payoff bounds rule it out is rejected;
+  - a fill that is zero-risk or economically implausible (a mid credit at or above 90% of the
+    width, or a debit at or below 10% of a debit structure's maximum payoff) is flagged;
+  - if the mid or a partial-capture fill is invalid but the natural fill is valid, the natural
+    result is kept and the difference disclosed.
+  - WMT's $93 credit on a $100 width is suspicious, not impossible: it is flagged, not rejected.
+  - Every rejected or flagged quote is kept, with its timestamp and reason. No executable
+    arbitrage is ever built from inconsistent or asynchronous leg quotes.
+- **3. The hourly window (Q3): approved, before step 1.** Group A's hourly option and
+  underlying history is preserved: the contracts the original weekly wheel (A1h) and PMCC (A4h)
+  need, from the earliest hourly bar LSEG still holds, oldest first.
+  - A bounded probe finds each name's earliest hourly date first; the names aren't assumed
+    alike.
+  - A computed `--plan-only` estimate comes first. The pull proceeds if it is reasonably
+    consistent with the ~4,000-RIC figure, and returns to the PO only for a material expansion
+    of scope, storage or provider usage.
+  - It keeps every timestamp, the bid and ask, contract metadata and coverage, and the same
+    contracts' daily bars, so the hourly rules and the daily adaptations can be reconciled on
+    the same dates and contracts. No new intraday experiment is added.
+- **4. Step 1 (Q4): approved.** M30P, M30C, Q90 and H90, after the hourly window, on the same
+  terms: `--plan-only` first, proceed if materially consistent with 45,068–50,378 RIC requests,
+  ~5,500–5,600 calls and ~32 MB. Compatible caches are reused, progress is checkpointed, the
+  provider's limits respected, and an unavailable contract isn't asked again. The pull logs RIC
+  counts, API calls, retries, misses, elapsed time and storage. B1r's needs count in the
+  data-gap accounting. **Steps 2 and 3 stay in scope but are not authorised.**
+- **5. Stress model.** Before the stress estimate sizes anything (§6.4's risk budget):
+  - American legs are valued with an American model, not a European one below intrinsic;
+  - inconsistent cross-strike prices from independent leg IVs are investigated;
+  - the front/back vol and skew stresses are kept;
+  - theoretical payoff limits, operational losses and model uncertainty are reported apart.
+    Losses are never clipped to a bound to pass a check.
+  - Historical quotes stay the basis of execution and valuation wherever they exist.
+- **6. Data integrity.** T1 and PFE1 are kept. A historical RIC's name is distinguished from the
+  deliverable on each date: a post-spin-off deliverable never applies before the ex-date. Every
+  contract is selectable from point-in-time information only, and a missing quote is never read
+  as an unlisted contract. Data gaps are reported by year, name and strategy, with the stress
+  periods shown.
+- **7. The backtests.** After step 1: A0, A2, A3, B1, B1r (as its data allows), B2, C1, C2,
+  D0/D1, K1 and K1-SOFI, and the benchmarks (cash, passive, point-in-time exposure-matched).
+  The original hourly strategies and their daily reconciliation run where the hourly window
+  supports them. Every approved allocation and sizing is kept. Results are reported as each
+  group completes.
+- **8. Restrictions.** No automatic rejection thresholds; no parameter is changed after a result
+  is seen; the closed prediction studies stay closed. The research build is called fully verified
+  only after the complete quality checks.
+
+### GP-24 · Compounding and capital growth · PO (2026-12-08)
+
+- **Seen:** as GP-23. Received while the hourly window was being pulled, before any backtest ran.
+- **The objective.** GPC-01's end is consistent, profitable, scalable capital growth. Greek
+  management and risk-premium harvesting are means to it, not substitutes for profit.
+- **Added to §7.1, for every run:**
+  - CAGR and the geometric mean monthly return;
+  - the share of profitable trades, weeks and months;
+  - the Calmar ratio (CAGR ÷ maximum drawdown);
+  - return on committed capital (P&L ÷ average committed capital) and on total account equity;
+  - rolling 3-, 6- and 12-month compounded returns (their distribution: worst, median, best,
+    and the share below zero);
+  - drawdown recovery and time under water (the share of days below the previous peak, and the
+    longest spell);
+  - the incremental return and risk of each larger allocation over the next smaller one
+    (§6.1's ladder R3 → M3 → … → M11).
+- **Fixed units against reinvestment.** Beside §6.4's fixed sizings, a *reinvesting* run
+  re-sizes at each entry to the capacity (or the risk budget) of the equity at that decision, so
+  profits compound. Its rule is §6.4's, applied to current equity; it is not tuned. Sizing is
+  never chosen to maximise the historical compounded return.
+- **Milestones.** The historical path to $10,000, $25,000, $50,000 and $100,000 from each
+  starting allocation, where reached.
+- **Milestone simulation**, only where a strategy has enough observations (at least 36 months of
+  daily returns from a reinvesting run):
+  - a stationary block bootstrap of the reinvesting run's daily returns (mean block 21 sessions,
+    so a month's dependence is kept), 10,000 paths of up to 20 years, fixed seed;
+  - the returns resampled are those of the whole-contract, cost-inclusive, capital-constrained
+    run, so contract granularity, commissions, spreads and the allocation's limits are in them;
+  - reported: the distribution of the time to each milestone, the probability of not reaching
+    it within 20 years, and the probability of a 25% and a 50% fall from a running peak (capital
+    impairment).
+  - It is a resampling of one historical period, not a forecast. A short favourable period is
+    not extrapolated: a strategy with under 36 months, or whose history doesn't include a stress
+    episode, is reported as historical path only.
+- **No new data.** The evaluation stays holistic; there is no automatic rejection threshold.
+
+### GP-25 · How the runs are built and evaluated · ENG (2026-12-08)
+
+- **Seen:** a smoke test of TLT on ORD's data alone (before step 1), then the first full run.
+  Everything below was fixed before that run, except the exit and mark corrections in "Exits",
+  which its outliers exposed (a capped condor making several times its credit; a credit spread closed
+  for a profit at an impossible mid), and "The band's edge", which a check of the third run's
+  capacity-sized losses exposed (IWM's January 2018 put spreads were $1 wide where §3.4 makes
+  them $2). They are bugs against §1, §3.4, §5.3, §5.4 and GP-23 §2 and §6, not rule changes:
+  no threshold, parameter or rule was tuned, and every result was regenerated.
+- **Unit ledgers, then accounts.** Each (strategy, name, level, timing) is simulated once, per
+  unit, with every cash flow attributed to its cycle. `account.py` then sizes each cycle at its
+  decision under §6.4's sizings (one, capacity and risk-budgeted; fixed on the starting capital or
+  reinvesting on current equity) at each allocation and cash rate. A cycle that fits no unit is
+  recorded with zero units (`zero_unit_cycles`).
+- **A data gap doesn't stop a run.** A decision with no selectable contract is logged (`data
+  gap`, `beyond the band`, `no executable quote`, `entry dropped`, `liquidated stale`, `quote rejected`, and at
+  exits `exit at natural` and `exit not executable`; `mark rejected` for a day's marks) and the
+  run waits for its next decision.
+  `results/local/gaps.csv` counts them by strategy, name, year, episode and variant (GP-23 §6).
+- **The band's edge (GP-23 §6).** Step 1's bands were asked by delta from a trailing realized
+  vol, so a rule's contract can lie past what was asked; a contract never asked is not read as
+  unlisted. The first three runs did: C1's and C2's wing took the nearest cached strike when the
+  strike one width out wasn't cached, a narrower spread than §3.4's (15 of IWM's 100 C1 entries,
+  24 of SPY's 103, 48 of TLT's 106, 30 of XSP's 95), and a "Δ≈x" pick at the band's last strike
+  stood in for one that may lie past it. Now:
+  - *The wing* is the strike one width out. Never asked by that day (past the band), the side is
+    logged `beyond the band`; asked but without a two-sided quote that day, `data gap`. Either
+    way the entry waits for the next decision. Only a strike the listed grid itself skips (asked
+    strikes lie past it) takes the listed strike nearest it.
+  - *A "Δ≈x" pick* at the edge of what was asked is tested against the next strike past it, one
+    listed step toward the target, priced with the pick's own IV (BSM, §3.1). If that strike was
+    never asked by that day and would sit nearer the target, the pick is logged `beyond the band`
+    and not made. A strike asked but unquoted that day is unselectable under §3.1, so the edge
+    pick stands.
+  - Every daily strategy's "Δ≈x" goes through the test (A1's, A2's, A3's, A4's, B2's, C1's, C2's
+    and D1's). A1h's and A4h's hourly searches don't: their bars' quotes, not the daily chain,
+    choose the contract.
+  - The gaps are filled only by a new pull, which isn't authorised (Steps 2 and 3 aren't, and a
+    top-up of step 1's bands would be a new request to the PO).
+- **Credit structures entered at a debit, and debits at zero or less, are skipped** at that level
+  (GP-23 §2); the natural level is tried next, and a natural fill is flagged.
+- **Exits** (§5.3, GP-23 §2):
+  - *Side by side.* An exit fills a side (the puts, the calls) when every leg of the side has a
+    two-sided quote; a side with a leg unquoted waits and is retried at each later session. The
+    first run filled an exit only when every leg was quoted, so one far-OTM wing quoted only at
+    a $0.01 ask held a condor's in-the-money side open for days (SPY, March 2020: its short put
+    was assigned early meanwhile). No leg is closed apart from its side, so no exit legs.
+  - *Inside the payoff.* A side's exit price must lie within what the side can be worth: its
+    payoff with every option at intrinsic at the first expiry (a put spread's close costs between
+    zero and its width). Net short calls leave it unbounded below, and net long calls or several
+    expiries above; a long dated at or after every short dominates it, so a same-strike
+    calendar's close can't cost money (XLF's 2024-03-14 front call quoted 0.70/4.25 did, in the
+    first run). The price is the run's level's or else natural's (logged `exit at natural`). Neither valid: the exit isn't filled and is retried (`exit not
+    executable`), and expiry settles it at intrinsic. X-C1's take-profit test reads the same
+    validated price. The first run filled XSP's 2021-01-27 close at a mid where the long put
+    quoted above the short (5.13/11.50 against 6.81/7.30), a manufactured profit.
+  - *After an early assignment* (§5.4), C1 and C2 close what remains with X-C3, and D1 sells its
+    long, at the next close with the shares. The first run kept the long alone: a protective put
+    held naked after its short was assigned (SPY's condor made $2,615 on a $283 maximum loss).
+  - *Marks.* A side whose day's mids would value it outside what it can be worth (the same
+    range) keeps its last marks that day, flagged stale and logged `mark rejected`, as §5.2
+    treats a contract without a two-sided quote. In the first run one day's XSP mids valued a
+    $4-wide put spread at −$5.92 a share (2018-02-13), and K1's capacity-sized C1 XSP sleeve
+    showed a 169% drawdown that was never realised.
+  - A same-close exit left unfilled is queued and retried from the next session, as a
+    next-session one is; an exit left holding nothing (its legs expired or settled) is dropped,
+    so the cycle ends.
+- **A1, A1h, A4 and A4h** run over Group A's hourly window only (from its first hourly session,
+  2025-12-08), at every level, allocation and sizing.
+  - A1 is the daily form (W-T1 on the day's quote; decisions only at week-opens). A1h searches
+    the week-open session's hourly bars, solving each bar's Δ from its mid and the underlying's
+    bar, and fills at the first passing bar's quote.
+  - A4 is §3.2's daily form. A4h is the original bar by bar: E-T1 searched over each session's
+    bars (the long's every session until it passes, the short's on the week-open session),
+    X-S1 and X-S2 on every bar after the short's entry, X-S3 at the last bar ending by 15:00 ET
+    on the short's expiry, X-L1 and X-L2 at the week-open's first bar where the long quotes, and
+    a reset's re-entry on the session's later bars.
+  - In both hourly forms, expiry, assignment and marks are daily, and a bar without the
+    underlying's trade is skipped. They have no next-session timing: the bar's own quote is the
+    fill, as in the original rules.
+  - *E-L2, point in time.* "The monthly nearest 180 days" is taken among the monthly expiries
+    quoted that day. F lists a month only about two months ahead (its July 2026 options first
+    quote on 2026-05-14), so the calendar's nearest monthly often didn't exist; the nearest
+    listed one is what a trader could buy. The L180 band asked the calendar's expiry, so for
+    such names the cache holds the listed alternative only where an earlier week's band had
+    asked it.
+- **Stage T.** After an assignment, W-C3 wants calls at or above the cost basis, which can sit
+  above the W7 band. The needs come from the runs' own `data gap` weeks (every variant of A1 and
+  A1h), each the calls from the floor's strike to three steps past it, at W7's step; a round
+  repeats until no new gap appears (at most three). It is within GP-23 §3's approval ("the
+  contracts the original weekly wheel ... need"), and small.
+- **The assignment-resolution diagnostic (GP-23 §1)** is recorded at every early assignment of a
+  protected short leg: close the stock and sell the long, against exercising the long, both at
+  that close's quotes, with the lost extrinsic value and a day's financing at 11.5%
+  (`results/assignment_resolution.csv`). The run itself closes the stock at the next session,
+  and C1, C2 and D1 close the rest of the structure with it ("Exits").
+- **The episodes** (§4), fixed in `config.yaml` before any result: 2018's February spike
+  (01-26 to 02-09), 2018's fourth quarter (10-03 to 12-24), the 2020 crash (02-19 to 03-23) and
+  recovery (03-24 to 08-18), the 2022 bear market (01-03 to 10-12), and the April 2025 tariff
+  shock (04-02 to 04-08). They feed the episode returns, K1's regime correlations, the gap counts
+  and the bootstrap's eligibility.
+- **What the bootstrap resamples (GP-24),** chosen before results: the next-session timing, the
+  p50 and natural levels, the capacity- and risk-budgeted reinvesting sizings, at $3,000 and
+  $7,000, on the T-bill; A0's one variant; and K1's aggregate at the same settings. A run is
+  eligible with at least 36 months that contain a whole episode. Beside GP-24's falls from a
+  peak, it reports the chance of ever falling to 75% and 50% of the start. Caveat: the returns
+  resampled are the historical run's at its historical equity; at a much larger balance the
+  same strategy holds more contracts, so the contract granularity of a resampled $50,000 path is
+  the historical run's, not its own.
+- **Calmar** is reported as empty when the maximum drawdown is under 0.1% (a run that never
+  traded), where the ratio means nothing.
+- **Accounts:** the core is GP-15's (SPY, and 60/40 SPY/AGG rebalanced each January), scaled to
+  $14,000 less the allocation; P14 and P11 at both cash rates; D0 and D1 at each allocation,
+  core and cash rate, with each renewal's achieved ratio and the cost of protection each year
+  (D0's reserve less D1's sleeve, in dollars); K1 and K1-SOFI at every level, timing,
+  allocation (a third each), sizing and cash rate, with their correlations by regime (of
+  returns in excess of the cash interest, so two sleeves idle in cash show none rather than a
+  perfect one; a session one component lacks is dropped from all, and its interest carries
+  into the next kept session) and their drawdown overlap. K1's "same stress" figure is the sum of each open component's own worst
+  grid loss, an upper bound on a common scenario's loss, not a common-scenario revaluation.
+- **Results files.** Committed in `results/`: `summary.md` (the generated tables),
+  `attribution.csv`, `bootstrap.csv`, `passive.csv`, `hedge.csv` and `hourly_reconciliation.csv`.
+  In the gitignored `results/local/`, because they carry LSEG quotes or run to megabytes (as
+  CORP's, ORD's and FTG's trade-level files do), regenerated by `just gpc2 run`: `runs.parquet`
+  (every sized run), `curves.parquet` (month-end equity), `cycles.parquet`, `events.parquet`,
+  `gaps.csv`, `capital_ladder.csv`, `hedge_renewals.csv`, `k1_*.csv`, `k1-sofi_*.csv`,
+  `assignment_resolution.csv` and `hourly_reconciliation.parquet`.

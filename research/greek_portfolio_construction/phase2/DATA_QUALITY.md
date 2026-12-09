@@ -1,8 +1,9 @@
 # GPC-01 Phase 2: data quality
 
-This file records what the data can and can't support, before any Phase 2 result is seen.
-Part 1 is stage 0, the bounded LSEG probe the PO approved (GP-14). Part 2 is what Phase 1's
-corrections found. The parts for the stage pulls are added as each stage runs.
+This file records what the data can and can't support. Part 1 is stage 0, the bounded LSEG
+probe the PO approved (GP-14). Part 2 is what Phase 1's corrections found, and how GP-23 changed
+it. Parts 3 to 5 are the hourly window, step 1 and stage T (GP-23 §3, §4; GP-25), each written
+after it ran. Part 6 counts the gaps the runs met (GP-23 §6), from `just gpc2 run`.
 
 ## 1. Stage 0 (2026-12-08)
 
@@ -138,7 +139,20 @@ points are these.
     they had moved five condor shorts off the strikes the wings were found for, and changed seven
     S09 and S13 legs. Phase 1's other structures and measures are unchanged by P1-7: the only
     legs that differ from Phase 1's run are S12's in SPY, XLK, XLV, XLY, SMH and WMT.
-- **P1-1, the reconciliation.** 12 of 565 rows break a check. They fall into three kinds, listed
+- **After GP-23 (American stress, net settlement), 14 of 565 rows break a check**
+  (`../SPEC.md` GP-23):
+  - the three calendar breaks below are gone: the American tree never values the deep-ITM back
+    call below intrinsic;
+  - the three quote anomalies remain (flagged, not rejected: GP-23 §2);
+  - the six cross-strike breaks remain, moving by cents: each short leg's own IV sits above its
+    long neighbour's (XLF's $55 put at 21.0% against its $54.5 at 18.2%), and a parallel shift
+    keeps that gap, so the spread is priced above its width before expiry. It is an IV
+    inconsistency between strikes, not an exercise effect;
+  - five new breaks of $0.04 to $0.18 (XLY S09 and S11, XLU S11 and S12, XLV S12), a day after
+    −30%: the European model's below-intrinsic deep-ITM puts had hidden them.
+  - Phase 1's group counts became 77 E, 271 I, 170 H and 47 U (from 65, 161, 292 and 47): the
+    122 rows GP-21's gross rule had moved to H left it.
+- **P1-1, the reconciliation, before GP-23.** 12 of 565 rows broke a check. They fall into three kinds, listed
   in `../results/summary.md`:
   - **Quote anomalies (3 rows).**
     - In XLI S10 and XLY S10, the credit at the mid exceeds the spread's width, which no consistent
@@ -160,11 +174,150 @@ points are these.
     - Phase 2 values American legs the same way, so §5.4's early-exercise rule matters for
       calendars on dividend payers.
 
-## 3. Still open
+## 3. The hourly window (GP-23 §3; pulled 2026-12-08)
+
+- **What was asked:** Group A's W7 band (the original wheel's weekly puts and calls) and L180
+  band (the original PMCC's ~180-day longs), at every week-open from each name's first hourly
+  session: 7,450 contracts (W7 6,323, L180 1,127), daily bars first, then hourly bars for the
+  contracts that answered. Plus each name's hourly underlying bars.
+- **The earliest hourly bar** is 2025-12-08 for all seven names: exactly a year before the pull.
+  LSEG keeps a rolling year, so each day's delay would have lost a session. The bounded probe
+  (2025-10-01 to 2026-04-01, every second week) found nothing earlier. Its 2026-03-30 sample
+  asked Wednesday-dated weeklies, which only TLT lists; the window's start doesn't depend on it.
+- **Against the provisional ~4,000 RICs:** 7,450 contracts. The expansion is the PO-directed
+  earlier start (December 2025 rather than March 2026) and INTC's volatile 2026, whose bands
+  are wide (1,684 of the 5,968 contracts held). It was judged consistent with the approval, not
+  a material expansion, and the pull went ahead.
+- **What came back:** 5,968 contracts answered (80%), each with daily and hourly bars: 596,071
+  daily and 1,796,555 hourly rows, 6.0 MB. 3,082 API calls (the estimate was about 1,800: each
+  miss is asked again alone), 15,984 RICs in them, 3 retried calls, 94 answered only in the
+  other caret spelling, 2,395 seconds. Transient TLS time-outs were retried and lost nothing.
+- **The misses (1,482) are mostly strikes never listed:**
+  - 1,038 are INTC half-dollar strikes: the fine grid asks them, and INTC lists whole dollars
+    over most of its 2026 range;
+  - 349 are unexpired far-dated strikes (L180 longs expiring after the pull) off the listed
+    grid, 287 of them INTC's;
+  - 95 others, at the edges of the bands.
+- **Hourly against daily** (`results/hourly_reconciliation.csv`): on the same contracts and
+  sessions, the last hourly bar's quote is the daily bar's final quote. Across the seven names,
+  85,201 of 85,686 contract-sessions (99.4%) have their last bar ending at 16:00:
+  - F, INTC, PFE, SOFI and T: median mid difference 0, the hourly mid inside the daily spread
+    99.4% to 99.9% of the time;
+  - XLF: median difference $0.009, inside 99.3%;
+  - TLT: median difference $0.008, inside only 75.5%. The daily quote may be a later one: some
+    ETF options trade until 16:15, after the last hourly bar ends. Not confirmed with LSEG.
+  - The rest (485 contract-sessions) end earlier, when the contract stopped quoting; those
+    can differ by dollars (INTC's single 15:00 case by $4.50).
+
+  The daily bar's "close" quote is the 16:00 quote, as GP-13 assumed, except possibly TLT's.
+- **What it doesn't hold:** the calls W-C3 needs above the band after an assignment (the cost
+  basis can sit above the W7 band's top). Stage T asks those (§5).
+
+## 4. Step 1: M30P, M30C, Q90 and H90 (GP-23 §4; pulled 2026-12-08)
+
+- **The plan, shown before the pull:** 50,348 contracts across the four stages (M30P 17,339,
+  M30C 22,972, Q90 11,721, H90 1,742), of which 3,606 were reused from ORD's cache (standard
+  roots only) and 46,742 asked, 35 of them under T's and PFE's adjusted roots; 1,248 request
+  windows; about 3,500 calls before misses; 31 MB; 47 to 156 minutes. Within the approved
+  45,068 to 50,378 RIC requests.
+- **What came back:** 42,799 contracts answered (91.6%), 10.8 million daily rows, 31 MB; with
+  the reused 3,606, 46,405 contracts. 6,407 API calls carrying 50,683 RICs, no retried calls,
+  70 minutes. The calls exceed the approval's ~5,500 to 5,600 because each miss is asked again
+  alone (3,943 misses); the RIC requests, rows, storage and time are within it.
+- **By year** (asked → answered): 2018 3,093 → 3,078; 2019 3,223 → 3,187; 2020 6,304 → 5,847;
+  2021 4,668 → 4,490; 2022 5,754 → 5,499; 2023 4,334 → 4,244; 2024 4,877 → 4,558; 2025 6,777 →
+  6,161; 2026 7,712 → 5,735. Wide bands in 2020, 2025 and 2026 (the crash, the tariff shock,
+  GLD's and INTC's 2026 moves) asked more strikes, and more of them unlisted.
+- **The misses are strikes off the listed grid,** not lost data:
+  - 2,592 are half-dollar strikes the fine grid asks where only whole dollars list;
+  - 980 are whole-dollar strikes where wider steps list (GLD's $5 steps far from the money,
+    for example);
+  - 1,977 of all the misses are 2026's: 890 of them GLD's and 783 INTC's;
+  - 371 are unexpired contracts (expiring after the pull) at the same off-grid strikes. The
+    unexpired spelling works: 122 unexpired GLD contracts and 184 SPY ones answered.
+- **The spin-off roots:** 16 T1 and 19 PFE1 contracts answered, for the positions open across
+  the ex-dates (2022-04-11 and 2020-11-17). From each ex-date only the standard root is used.
+- **By name** (contracts held): SPY 11,670, XSP 6,889, IWM 5,911, GLD 3,957, TLT 3,660, INTC
+  3,222, XLF 1,897, PFE 1,797, SOFI 1,412 (from June 2021), T 1,351 and F 1,033.
+
+## 5. Stage T: the cost-basis calls (GP-23 §3, GP-25; pulled 2026-12-08)
+
+- **Why:** after an assignment, A1's and A1h's W-C3 sell no call below the cost basis, and the
+  basis can sit above the W7 band's top. The runs' own data-gap weeks name the calls missing:
+  each week's expiry, from the basis up to three listed steps past it (W7's `min_steps`).
+- **Rounds:** each round asks what the last run's gap weeks need and nothing already held or
+  already missed (`hourly.held()` reads the misses back from the sidecars).
+  - r1: 1,130 contracts asked, 760 answered (daily and hourly bars), 763 calls carrying 2,364
+    RICs, no retries, 398 seconds.
+  - r2: 136 contracts asked, none answered, 153 calls, 38 seconds. All 136 were r1's SOFI
+    misses asked again: `held()` didn't yet read the misses back. Fixed before r3, and pinned by
+    a test.
+  - r3's plan: 0 contracts. Stage T has converged.
+- **In total:** 1,266 contract requests (1,130 distinct), 760 answered, 916 calls.
+- **The misses (370) are calls at strikes never listed:** SOFI 229 (158 half-dollar, 71 whole
+  dollar where wider steps list), INTC 87 (85 half-dollar), TLT 34 and T 20 (all half-dollar).
+- **What is left:** 204 gap weeks across A1's and A1h's runs, each one a week whose only
+  eligible call is at an unlisted strike. They're logged as data gaps (`local/gaps.csv`), not
+  filled. This is part of the hourly window's scope (§3): together the two pulls asked 8,580
+  contracts against the provisional ~4,000.
+
+## 6. Gaps in the runs (GP-23 §6)
+
+Counted from the runs' own events (`results/local/gaps.csv`, every variant; the figures here are
+the natural, next-session runs; `results/summary.md` §8 has them by strategy and year).
+
+- **By kind** (1,298 events): `data gap` 632 (no selectable contract at a decision),
+  `beyond the band` 263 (the rule's contract lay past what step 1 asked; SPEC GP-25 › The band's
+  edge), `mark rejected` 184 (a day's mids outside the side's possible values), `exit not
+  executable` 98, `no executable quote` 48 with as many `quote rejected` (an entry priced
+  outside its payoff at both its level and natural), `entry dropped` 25 (a frozen entry never
+  quoted before the next decision).
+- **By year:** 2018 148, 2019 94, 2020 184, 2021 114, 2022 157, 2023 143, 2024 154, 2025 144,
+  2026 160 (to November). No year is free of them; 2020 has the most.
+- **By name:** TLT 288, XSP 207, XLF 121, T 115, F 107, SOFI 105, PFE 101, SPY 99, IWM 76,
+  INTC 68, GLD 11.
+- **What they are, mostly:**
+  - **A2's cost basis (394 of the 632 data gaps):** after an assignment W-C3 wants a call at or
+    above the cost basis, and step 1's M30C band (around the money) often stops below it on the
+    names that fell: T 91, F 79, TLT 66, PFE 65, INTC 50, SOFI 33, XLF 10 decisions. A2 then
+    holds the shares without a call until the price comes back to the band, so on those names
+    it behaves partly as A0. Stage T asked these calls for A1 and A1h only (§5); asking them
+    for A2 would be a new pull, which GP-23 doesn't authorise.
+  - **The band's edge (263):** C2 100, C1 89, A4 47, D1 9, A3 8, B2 6, A2 4. Step 1's bands were
+    sized from trailing 60-session realized volatility (DATA_PLAN §3.1), and a Δ≈0.20 put (C1,
+    C2) or Δ≈0.16 put (D1) sits further out when implied volatility runs above realized, as it
+    does in put skew and before a crash. A credit spread's wing, a further 1.5% out, often lay
+    past the band in calm months too: 226 of the 263 fall outside the named episodes. The ones
+    that matter most are inside them:
+    - **2020-02-24**, the entry that would have held C1 and C2 through the 2020 crash, on SPY
+      (its wing, the 298 strike), IWM and XSP (the Δ≈0.20 short);
+    - **2019-12-23**, D1's renewal that would have held its hedge through the same crash, and
+      six more D1 renewals from September 2020 to December 2021.
+
+    The first three runs read these as unlisted and took the band's last strike, a narrower
+    spread or a nearer delta; every result now treats them as gaps (SPEC GP-25).
+  - **A3, C1, C2: no put at the target** (63 for A3) and **no quote at the rule's wing** (C1 15,
+    C2 36): the strike was asked but had no two-sided quote that day.
+  - **B1, B1r, B2: no strike both expiries list, or no selectable long** (16 to 26 each).
+  - **Bad quotes on XSP and TLT:** C2 TLT 67 and C2 XSP 26 rejected marks; C1 XSP 27 and C1 TLT
+    13 rejected entries (XSP's quotes were wide in 2018 and 2020); C2 XSP 18 unexecutable exits.
+- **In the stress episodes:** the 2020 recovery has the most (C1 53, C2 27, mostly XSP's rejected
+  entries), then the 2022 bear market (A2's 42 cost-basis gaps; C2 36). The 2020 crash itself
+  has few events (C1 6, C2 7, A2 5, A3 3), but they include the band gaps above, which are why
+  neither C1, C2 nor D1 held a position through it. February 2018's spike has C1's 19.
+
+## 7. Still open
 
 - Whether the far-expiry gaps in 1.2 are unlisted strikes or unquoted sessions. A full pull of
   L180 and LEAP settles it, and its sidecars keep every miss.
 - How deep LSEG's daily bars go for expired contracts before 2021. ORD's 2017–2026 cache suggests
   far enough, but stage 0 didn't test before December 2021.
 - Whether LSEG's quotes are the NBBO (LDG §4.14), and the daily final quote's timing (GP-06).
-  Neither changed.
+  Neither changed. TLT's daily quote may be later than 16:00 (§3).
+- A2's calls at or above the cost basis outside the M30C band (§6): 394 decisions, most on T,
+  F, TLT, PFE and INTC. A pull like stage T's for A2 would settle it; GP-23 doesn't authorise
+  one.
+- The contracts past step 1's band (§6): 263 decisions, among them C1's and C2's entry before
+  the 2020 crash and D1's renewal before it. A top-up of those strikes (each gap's contracts
+  from the band's edge to the rule's target, from its decision to expiry) would settle it; it
+  is a new pull, not authorised.

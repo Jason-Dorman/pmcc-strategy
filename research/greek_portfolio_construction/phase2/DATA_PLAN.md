@@ -121,8 +121,11 @@ hours on 2026-12-04 (~0.1 s a RIC).
   asks every listed strike of the stage's expiry between S·exp(z_lo·σ·√τ) and S·exp(z_hi·σ·√τ).
   - σ is the trailing 60-session realized vol, floored at 10%.
   - The band is widened to at least `min_steps` strikes each side of the money.
-  - The bands are wide enough to cover the deltas `SPEC.md` §3 selects, even when implied vol
-    runs well above realized (2020).
+  - The bands were meant to cover the deltas `SPEC.md` §3 selects, even when implied vol runs
+    well above realized (2020). The runs showed they don't always: a credit spread's wing (a
+    further 1.5% out) and, when implied vol jumps before realized follows, the short itself can
+    lie past them. 263 decisions are such gaps, among them C1's, C2's and D1's last entries
+    before the 2020 crash (`DATA_QUALITY.md` §6; SPEC GP-25 › The band's edge).
 - **Each contract once.** A contract's daily bars run from the first decision that needs it to
   its expiry (or 2026-12-03). The same contract asked by several decisions is asked once.
 - **Steps.** Each name's strike step is measured per month before its band is asked.
@@ -223,9 +226,18 @@ run, never estimated.
 | 3 | W7 | 41,028–42,234 | 3,603–4,902 | 1.6 M | 4.1 | 41–141 | A1, A4 |
 | 4 | T | hundreds | — | — | — | — | the decisions stopped at a data gap, including B1r |
 
-The full historical pull is not started until the PO approves step 1 separately.
+Step 1 ran on 2026-12-08 after the PO's approval (GP-23 §4): 46,742 RIC requests, 6,407 API
+calls, 10.8 M rows, 31 MB, 70 minutes (`DATA_QUALITY.md` §4). Steps 2 and 3 are not authorised.
+Stage T ran for the hourly window's cost-basis calls only (`SPEC.md` GP-25; `DATA_QUALITY.md`
+§5).
 
-### 3.6 An hourly window, if the PO wants one
+### 3.6 An hourly window: pulled (GP-23 §3)
+
+The PO approved it before step 1, and it ran on 2026-12-08: Group A's W7 and L180 bands from the
+first hourly session (2025-12-08), 7,450 contracts asked, 5,968 answered, 3,082 API calls
+(`DATA_QUALITY.md` §3). The text below is the plan as it stood before the approval.
+
+#### Before the approval
 
 The hourly equivalents can't span 2018 to 2026 (§1.4). The only hourly data that exists is about
 the last 9 to 12 months, and it likely rolls off a session at a time. A pull of Group A's weekly

@@ -81,9 +81,22 @@ what was asked, what answered and every miss.
     has value. The second is short calls before an ex-dividend date, where early assignment
     becomes likely once the remaining time value is below the dividend. `positions.csv` marks
     the second case (`early_assignment_watch`).
+- **Revaluation** (the stress grid, the multi-expiry maximum profit, scenario C's collateral and
+  `position_scenarios.csv`) prices American legs with a 200-step Cox-Ross-Rubinstein tree that
+  allows early exercise at every step (`american.py`; GP-23), and XSP's European legs with BSM.
+  - The dividend is the same continuous yield. A discrete dividend's early-exercise value is
+    spread over the year, so a deep-ITM call just before a large ex-date is valued a little low,
+    but never below intrinsic.
+  - Under BSM the deep-ITM back calls of TLT's, PFE's and VZ's calendars fell below intrinsic in
+    the +20% shock, which broke the maximum-loss check; with early exercise they don't.
   - Each leg has its own IV, solved from its mid, so the snapshot's skew is in the Greeks. The
     stress grid then shifts every IV by the same number of points, so it doesn't model the skew
     steepening in a selloff. That understates the losses of short puts in a crash.
+  - Because each leg keeps its own IV, adjacent strikes whose mids imply inconsistent IVs (the
+    short leg's IV above its long neighbour's) can value a spread beyond its width before expiry.
+    Six rows lose $1 to $8 more than their maximum loss that way, under either model; five more
+    exceed it by $0.04 to $0.18 a day after a −30% move. `positions.csv` reports each excess as
+    `model_uncertainty_excess` and never clips the loss (`CAPITAL_AND_MARGIN.md` §2.1).
   - Positions with more than one expiry also take five term shocks that move the front and back
     months' IVs apart (`SPEC.md` §7). They are fixed shapes, not a model of the term structure.
 - **Dividend yield** is the trailing 12-month gross dividends ÷ price. XSP uses SPY's yield.
@@ -143,7 +156,7 @@ what was asked, what answered and every miss.
 - **Mids that don't hold together** (P1-1). Three rows fail the reconciliation because of their
   quotes, not the model: XLI's and XLY's narrow put spreads take a mid credit larger than their
   width, and WMT's narrow condor takes $93 on its $1 widths. At the natural price each is a debit.
-  `CAPITAL_AND_MARGIN.md` §2.1 lists all 12 rows that fail a check.
-- **XSP's assignment.** XSP is cash-settled, so a short put's `assignment_cash` is zero and the
-  assignment rule, in A and B alike, doesn't bind it (`SPEC.md` §8). The cash-secured requirement in A still holds
-  the strike, which covers the worst case at settlement.
+  `CAPITAL_AND_MARGIN.md` §2.1 lists all 14 rows that fail a check.
+- **XSP's assignment.** XSP is cash-settled, so a short put's gross `assignment_cash` and its
+  `net_settlement` are both zero (`SPEC.md` §8; GP-23). The cash-secured requirement in A still
+  holds the strike, which covers the worst case at settlement.

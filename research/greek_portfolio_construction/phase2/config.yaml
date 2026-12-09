@@ -12,6 +12,16 @@ groups:  # SPEC §3, from the mandate
   C: [XSP, IWM, SPY, TLT]
   D: [SPY]
 
+# SPEC §4's named episodes, fixed before any Phase 2 result was read (GP-25): the regime
+# returns, the correlations by regime and the gaps by stress period use these dates.
+episodes:
+  2018_feb_spike: [2018-01-26, 2018-02-09]
+  2018_q4_selloff: [2018-10-03, 2018-12-24]
+  2020_crash: [2020-02-19, 2020-03-23]
+  2020_recovery: [2020-03-24, 2020-08-18]
+  2022_bear: [2022-01-03, 2022-10-12]
+  2025_tariff_shock: [2025-04-02, 2025-04-08]
+
 # A name's options can't be asked before it listed. SOFI began trading as SOFI on 2021-06-01
 # (before that the SPAC IPOE); its options' first listing is measured by stage 0.
 listed_from:

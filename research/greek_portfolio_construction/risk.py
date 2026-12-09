@@ -5,13 +5,21 @@ Conventions: a position's value is Σ qty × 100 × option price + shares × S (
 worth to its holder). Entry is the cash paid at the mid (a credit is negative) plus commissions
 (PO, GP-07); the natural entry, buying at the ask and selling at the bid, is reported beside it.
 P&L in a scenario is its value there less the entry. One unit throughout.
+
+Revaluation (stress, the model's best profit, scenario C's collateral and the scenario grid) prices
+American legs with `american.py`'s tree, so a deep-ITM call on a high-yield name is never worth
+less than its intrinsic value; XSP's legs, cash-settled and European, stay on BSM (Phase 2 SPEC
+GP-23 §5). Greeks stay on BSM.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import final
 
-from research.greek_portfolio_construction import bsm
+import numpy as np
+
+from research.greek_portfolio_construction import american, bsm
 from research.greek_portfolio_construction.structures import Leg, Position
 
 MULTIPLIER = 100
@@ -24,6 +32,7 @@ class Market:
     spot: float
     r: float
     q: float
+    european: bool = False  # XSP: cash-settled European; every other name's legs are American
 
 
 @final
@@ -88,6 +97,56 @@ def front_expiry(pos: Position) -> date:
     return min(leg.option.quote.expiry for leg in pos.options if leg.option)
 
 
+@final
+@dataclass(frozen=True, slots=True)
+class Point:
+    """Where to value a position: a spot, a vol shift in points and a day; with `back_shift`, only
+    the front expiry's legs take `vol_shift` and the later ones `back_shift` (P1-6)."""
+
+    spot: float
+    vol_shift: float
+    at: date
+    back_shift: float | None = None
+
+
+def option_prices(
+    mkt: Market, rows: Sequence[tuple[bsm.Right, float, float, float, float]]
+) -> list[float]:
+    """Per-share model prices of (right, spot, strike, years, vol) rows: American by the tree, or
+    European by BSM when `mkt.european` (GP-23 §5)."""
+    if not rows:
+        return []
+    if mkt.european:
+        return [bsm.price(right, s, k, t, mkt.r, mkt.q, v) for right, s, k, t, v in rows]
+    call = np.array([right is bsm.Right.CALL for right, *_ in rows])
+    s, k, t, v = (
+        np.array(col, dtype=float) for col in zip(*(row[1:] for row in rows), strict=True)
+    )
+    return [float(x) for x in american.price(call, s, k, t, mkt.r, mkt.q, v)]
+
+
+def values(pos: Position, mkt: Market, points: Sequence[Point], floor: float) -> list[float]:
+    """The model value at each point, every IV shifted and floored at `floor`; one pricing call
+    for every point and leg."""
+    front = front_expiry(pos) if pos.options else None
+    shares = sum(leg.qty for leg in pos.legs if leg.option is None)
+    rows: list[tuple[bsm.Right, float, float, float, float]] = []
+    for pt in points:
+        for leg in pos.options:
+            right, k, expiry, iv = _opt(leg)
+            t = max((expiry - pt.at).days, 0) / 365
+            shift = pt.vol_shift if pt.back_shift is None or expiry == front else pt.back_shift
+            rows.append((right, pt.spot, k, t, max(iv + shift / 100, floor)))
+    px = option_prices(mkt, rows)
+    qty = [leg.qty for leg in pos.options]
+    n = len(qty)
+    return [
+        shares * pt.spot
+        + sum(q * x for q, x in zip(qty, px[i * n : (i + 1) * n], strict=True)) * MULTIPLIER
+        for i, pt in enumerate(points)
+    ]
+
+
 def value(
     pos: Position,
     mkt: Market,
@@ -100,18 +159,7 @@ def value(
     """The model value at `spot` on day `at`, with every IV shifted by `vol_shift` points; with
     `back_shift`, only the front expiry's legs take `vol_shift` and the later ones `back_shift`
     (Phase 2 SPEC §2, P1-6)."""
-    front = front_expiry(pos) if back_shift is not None and pos.options else None
-    total = 0.0
-    for leg in pos.legs:
-        if leg.option is None:
-            total += leg.qty * spot
-            continue
-        right, k, expiry, iv = _opt(leg)
-        t = max((expiry - at).days, 0) / 365
-        shift = vol_shift if back_shift is None or expiry == front else back_shift
-        v = max(iv + shift / 100, floor)
-        total += leg.qty * bsm.price(right, spot, k, t, mkt.r, mkt.q, v) * MULTIPLIER
-    return total
+    return values(pos, mkt, [Point(spot, vol_shift, at, back_shift)], floor)[0]
 
 
 def exposure(
@@ -189,9 +237,8 @@ def max_profit(pos: Position, mkt: Market, cost: float, floor: float) -> tuple[f
             return None, "unbounded"
         return max(_bound(pos, s) for s in _kinks(pos)) - cost, "payoff"
     at = horizon(pos, mkt)
-    grid = [mkt.spot * (0.5 + i / 100) for i in range(101)]
-    best = max(value(pos, mkt, s, 0.0, at, floor) for s in grid)
-    return best - cost, "model"
+    grid = [Point(mkt.spot * (0.5 + i / 100), 0.0, at) for i in range(101)]
+    return max(values(pos, mkt, grid, floor)) - cost, "model"
 
 
 # --- stress -------------------------------------------------------------------------------------
@@ -226,17 +273,11 @@ def stress(
 ) -> list[Stress]:
     """Each shock's P&L a day after the snapshot and at the horizon."""
     day1, end = mkt.day + timedelta(days=1), horizon(pos, mkt)
-    out: list[Stress] = []
-    for sh in shocks:
-        s = mkt.spot * (1 + sh.move)
-        out.append(
-            Stress(
-                sh,
-                value(pos, mkt, s, sh.vol, day1, floor, sh.back) - cost,
-                value(pos, mkt, s, sh.vol, end, floor, sh.back) - cost,
-            )
-        )
-    return out
+    pts = [
+        Point(mkt.spot * (1 + sh.move), sh.vol, at, sh.back) for sh in shocks for at in (day1, end)
+    ]
+    v = values(pos, mkt, pts, floor)
+    return [Stress(sh, v[2 * i] - cost, v[2 * i + 1] - cost) for i, sh in enumerate(shocks)]
 
 
 def multi_expiry(pos: Position) -> bool:

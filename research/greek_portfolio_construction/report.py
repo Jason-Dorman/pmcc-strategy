@@ -153,7 +153,7 @@ def complete(pos: st.Position) -> bool:
 
 
 def _money(pos: st.Position, c: ch.Chain, cfg: Config) -> tuple[risk.Market, float, float]:
-    mkt = risk.Market(c.day, c.spot, c.r, c.q)
+    mkt = risk.Market(c.day, c.spot, c.r, c.q, european=BY_TICKER[pos.name].is_index)
     cash, fees = risk.entry(pos, mkt, cfg.per_contract)
     return mkt, cash, fees
 
@@ -209,6 +209,7 @@ def position_row(pos: st.Position, c: ch.Chain, ctx: Context) -> dict[str, Any]:
         "loan_c": _r(req.loan_c),
         "interest_c_per_year": _r(req.loan_c * cfg.margin.interest_apr),
         "assignment_cash": _r(req.assignment_cash),
+        "net_settlement": _r(req.net_settlement),
         "maint_c_entry": _r(hold),
         "committed": _r(committed),
         "dollar_delta_per_committed": _r(_per(e.delta * c.spot, committed), 4),
@@ -232,6 +233,7 @@ def position_row(pos: st.Position, c: ch.Chain, ctx: Context) -> dict[str, Any]:
 TOLERANCE = 0.01  # dollars: rounding, not a modelling allowance
 EXCLUDED = "assignment, financing, legging and forced liquidation"
 CSP_FAMILIES = (st.Family.CSP, st.Family.WHEEL, st.Family.WHEEL_WEEKLY)
+DEFINED_FAMILIES = {f.value for f in margin.DEFINED}  # as the rows carry them
 
 
 def reconcile(
@@ -244,8 +246,10 @@ def reconcile(
 ) -> dict[str, Any]:
     """Phase 2 SPEC §2, P1-1: maximum theoretical loss, modelled stress loss and collateral side
     by side, with the checks that tie them. A failed check is listed in `recon_breaks`, never
-    hidden. None means the check doesn't apply to the row."""
+    hidden. None means the check doesn't apply to the row. The stress loss is never clipped to
+    the payoff bound: what exceeds it is reported as model uncertainty (GP-23 §5)."""
     stress_loss = max(-worst, 0.0)
+    excess = None if max_loss is None else max(stress_loss - max_loss, 0.0)
     defined = None
     if pos.family in margin.DEFINED and max_loss is not None and req.b is not None:
         defined = abs(req.b - max_loss) <= TOLERANCE
@@ -267,6 +271,7 @@ def reconcile(
     return {
         "max_loss_theoretical": _r(max_loss),
         "stress_loss": _r(stress_loss),
+        "model_uncertainty_excess": _r(excess),
         "requirement_b": _r(req.b),
         "max_loss_excludes": EXCLUDED if excludes else "",
         **checks,
@@ -361,19 +366,27 @@ def collateral_cols(pos: st.Position, c: ch.Chain, ctx: Context, req_c: float) -
 
 def fits(row: dict[str, Any], cfg: Config, core: float, sleeve: float) -> dict[str, bool]:
     """One unit's fit with `core` in the core portfolio and `sleeve` for options (Phase 2 SPEC
-    §2): the same assignment rule in A and B (P1-2), and in C the opening requirement against
-    initial buying power and the holding requirement against maintenance excess (P1-3)."""
+    §2). A and B alike (PO, GP-23 §1): the requirement and the net settlement cash fit the
+    sleeve, and so does a defined-risk structure's maximum loss. (A naked put's or covered call's
+    maximum loss is the stock at zero, a strangle's unbounded: the requirement and the settlement
+    cash bound those, as before.) Gross assignment cash above the sleeve doesn't stop a fit; it
+    raises the temporary-debit flag beside it. C: the opening requirement against initial buying
+    power and the holding requirement against maintenance excess (P1-3)."""
     acct, m = cfg.accounts, cfg.margin
-    a, b, c, assign = row["req_a"], row["req_b"], row["req_c"], row["assignment_cash"]
-    a_ok, b_ok = a is not None and a <= sleeve, b is not None and b <= sleeve
+    a, b, c = row["req_a"], row["req_b"], row["req_c"]
+    loss = row["max_loss"] if row.get("family") in DEFINED_FAMILIES else None
+    common = (loss is None or loss <= sleeve) and row["net_settlement"] <= sleeve
+    fits_a = a is not None and a <= sleeve and common
+    fits_b = b is not None and b <= sleeve and common
+    gross = row["assignment_cash"] > sleeve
     c_open = c is not None and c <= acct.initial_capacity(m.stock_initial, core)
     c_hold = (row.get("maint_c_entry") or 0.0) <= acct.excess_equity(m.stock_maintenance, core)
     return {
-        "fits_a": a_ok and assign <= sleeve,
-        "fits_b": b_ok and assign <= sleeve,
+        "fits_a": fits_a,
+        "fits_b": fits_b,
         "fits_c": c_open and c_hold,
-        "fits_a_temp_debit": a_ok and assign > sleeve,
-        "fits_b_temp_debit": b_ok and assign > sleeve,
+        "fits_a_temp_debit": fits_a and gross,
+        "fits_b_temp_debit": fits_b and gross,
         "fits_c_open": c_open,
         "fits_c_hold": c_hold,
     }
@@ -393,31 +406,46 @@ def allocation_fits(row: dict[str, Any], cfg: Config) -> dict[str, bool]:
 def group(row: dict[str, Any], cfg: Config) -> tuple[str, str, dict[str, bool]]:
     """SPEC §9 (GP-05): the group and its reason, at the base split ($11,000 core, $3,000)."""
     sleeve = cfg.accounts.sleeve
-    a, b, c, assign = row["req_a"], row["req_b"], row["req_c"], row["assignment_cash"]
+    a, b, c = row["req_a"], row["req_b"], row["req_c"]
     f = fits(row, cfg, cfg.accounts.core, sleeve)
     if not (f["fits_a"] or f["fits_b"] or f["fits_c"]):
         need = min(x for x in (a, b, c) if x is not None)
         return "structurally unsuitable", f"one unit needs ${need:,.0f}; above every scenario", f
     if not (f["fits_a"] or f["fits_b"]):
-        return "potentially suitable at higher capital", _beyond_sleeve(a, b, assign, sleeve), f
+        return "potentially suitable at higher capital", _beyond_sleeve(row, sleeve), f
+    temp = _temp_debit(row) if f["fits_a_temp_debit"] or f["fits_b_temp_debit"] else ""
     thin = _thin(row, cfg)
     if thin:
-        return "worth investigating with additional evidence", "; ".join(thin), f
-    return "potentially executable now", "fits the sleeve; every leg OI ≥ 100; friction ≤ 25%", f
+        return "worth investigating with additional evidence", "; ".join(thin) + temp, f
+    return (
+        "potentially executable now",
+        "fits the sleeve; every leg OI ≥ 100; friction ≤ 25%" + temp,
+        f,
+    )
 
 
-def _beyond_sleeve(a: float | None, b: float | None, assign: float, sleeve: float) -> str:
-    """Why one unit fits neither A nor B: each scenario's requirement, and the assignment's cash."""
+def _temp_debit(row: dict[str, Any]) -> str:
+    return (
+        f"; operational: an early assignment's ${row['assignment_cash']:,.0f} gross would need a "
+        "temporary debit until the long leg is exercised or the shares sold"
+    )
+
+
+def _beyond_sleeve(row: dict[str, Any], sleeve: float) -> str:
+    """Why one unit fits neither A nor B: each scenario's requirement, a maximum loss or net
+    settlement beyond the sleeve."""
+    a, b = row["req_a"], row["req_b"]
     if a is not None and a == b:
         parts = [f"one unit needs ${a:,.0f} in A and B"]
     else:
         parts = [f"A needs ${a:,.0f} cash-secured" if a is not None else "not permitted in A"]
         if b is not None:
             parts.append(f"B needs ${b:,.0f} at Reg T")
-    fits_req = any(x is not None and x <= sleeve for x in (a, b))
-    if assign > sleeve:
-        temp = " (fits on requirement; assignment would need a temporary debit)" if fits_req else ""
-        parts.append(f"assignment needs ${assign:,.0f}{temp}")
+    loss, settle = row["max_loss"], row["net_settlement"]
+    if loss is not None and loss > sleeve and loss not in (a, b):
+        parts.append(f"maximum loss is ${loss:,.0f}")
+    if settle > sleeve:
+        parts.append(f"settling an assignment needs ${settle:,.0f}")
     return "; ".join(parts) + "; fits only with the core portfolio as collateral (C)"
 
 
@@ -446,27 +474,29 @@ def scenario_rows(pos: st.Position, c: ch.Chain, cfg: Config) -> list[dict[str, 
     cost, floor = cash + fees, cfg.stress_vol_floor
     end = risk.horizon(pos, mkt)
     times = [(f"+{d}d", c.day + timedelta(days=int(d))) for d in g["days"]] + [("horizon", end)]
+    cells = [
+        (lab, at, move, vol) for lab, at in times for move in g["moves"] for vol in g["vol_shifts"]
+    ]
+    pts = [risk.Point(c.spot * (1 + float(move)), float(vol), at) for _, at, move, vol in cells]
+    pnl = risk.values(pos, mkt, pts, floor)
     out: list[dict[str, Any]] = []
-    for lab, at in times:
-        for move in g["moves"]:
-            for vol in g["vol_shifts"]:
-                s = c.spot * (1 + float(move))
-                e = risk.exposure(pos, mkt, s, float(vol), at, floor)
-                out.append(
-                    {
-                        "name": pos.name,
-                        "sid": pos.sid,
-                        "time": lab,
-                        "days": (at - c.day).days,
-                        "move": move,
-                        "vol_shift": vol,
-                        "pnl": _r(risk.value(pos, mkt, s, float(vol), at, floor) - cost),
-                        "delta_shares": _r(e.delta),
-                        "gamma": _r(e.gamma, 4),
-                        "theta_per_day": _r(e.theta),
-                        "vega_per_vol_pt": _r(e.vega),
-                    }
-                )
+    for (lab, at, move, vol), pt, v in zip(cells, pts, pnl, strict=True):
+        e = risk.exposure(pos, mkt, pt.spot, pt.vol_shift, at, floor)
+        out.append(
+            {
+                "name": pos.name,
+                "sid": pos.sid,
+                "time": lab,
+                "days": (at - c.day).days,
+                "move": move,
+                "vol_shift": vol,
+                "pnl": _r(v - cost),
+                "delta_shares": _r(e.delta),
+                "gamma": _r(e.gamma, 4),
+                "theta_per_day": _r(e.theta),
+                "vega_per_vol_pt": _r(e.vega),
+            }
+        )
     return out
 
 
@@ -565,6 +595,7 @@ def position_rows(
                 "req_b",
                 "req_c",
                 "assignment_cash",
+                "net_settlement",
                 "maint_c_entry",
                 "max_loss",
                 "stress_worst",

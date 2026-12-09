@@ -215,12 +215,42 @@ def breaks_list(positions: list[dict[str, Any]]) -> str:
             r["recon_breaks"],
             r["max_loss_theoretical"],
             r["stress_loss"],
+            r.get("model_uncertainty_excess"),
             r["requirement_b"],
         ]
         for r in rows
     ]
-    head = ["Name", "ID", "Breaks", "Max loss", "Stress loss", "Requirement (B)"]
+    head = ["Name", "ID", "Breaks", "Max loss", "Stress loss", "Model excess", "Requirement (B)"]
     return table(head, body) if body else "No row breaks a check."
+
+
+def settlement_table(screen: list[dict[str, Any]], sleeve: float) -> str:
+    """GP-23 §1: gross assignment cash against the net settlement cash, by structure, and the rows
+    that fit A or B but carry the temporary-debit flag."""
+    head = [
+        "ID",
+        "Rows",
+        f"Gross assignment > ${sleeve:,.0f}",
+        f"Net settlement > ${sleeve:,.0f}",
+        "Fit A or B",
+        "Fit with temporary-debit flag",
+    ]
+    body: list[list[Any]] = []
+    for sid in SIDS:
+        rows = [r for r in screen if r["sid"] == sid and "net_settlement" in r]
+        if not rows:
+            continue
+        body.append(
+            [
+                sid,
+                len(rows),
+                sum(r["assignment_cash"] > sleeve for r in rows),
+                sum(r["net_settlement"] > sleeve for r in rows),
+                sum(bool(r["fits_a"] or r["fits_b"]) for r in rows),
+                sum(bool(r["fits_a_temp_debit"] or r["fits_b_temp_debit"]) for r in rows),
+            ]
+        )
+    return table(head, body)
 
 
 def allocation_table(
@@ -335,18 +365,29 @@ def render(
     if positions is not None:
         parts += [
             "## Reconciliation: maximum loss, stress loss and collateral (P1-1)\n\n"
+            "Stress revalues American legs with a binomial tree, XSP's with BSM (GP-23). Model "
+            "excess: the stress loss beyond the payoff bound, reported as model uncertainty and "
+            "never clipped.\n\n"
             + reconciliation_table(positions)
             + "\n\n"
             + breaks_list(positions),
             "## Adjacent condor wings (P1-7)\n\n" + condor_wings(positions, first),
         ]
     if cfg is not None:
-        parts.append(
-            "## One unit's fit at each core/sleeve split (P1-2, P1-3)\n\n"
-            "Names where one unit fits. A/B: the sleeve covers the requirement and an early "
-            "assignment's cash. C: initial buying power covers opening it and maintenance excess "
-            "covers holding it.\n\n" + allocation_table(screen, cfg.accounts.allocations)
-        )
+        parts += [
+            "## Assignment cash: gross and net of protection (GP-23)\n\n"
+            "Gross: strike × 100 for every short put (none for XSP). Net: what settling the "
+            "assignments needs once the protective long puts are exercised: nothing for a short "
+            "put covered at the same or a higher strike, the maximum loss for a credit spread or "
+            "condor, the strike × 100 for an uncovered put. Fit rests on the net figure; a fitting "
+            "row whose gross figure exceeds the sleeve carries the temporary-debit flag.\n\n"
+            + settlement_table(screen, cfg.accounts.sleeve),
+            "## One unit's fit at each core/sleeve split (P1-3, GP-23)\n\n"
+            "Names where one unit fits. A/B: the sleeve covers the requirement, the net "
+            "settlement cash and, for defined risk, the maximum loss. C: initial buying power "
+            "covers opening it and maintenance excess covers holding it.\n\n"
+            + allocation_table(screen, cfg.accounts.allocations),
+        ]
     if stamps is not None:
         parts.append(
             "## Option quotes against the underlying's same-hour trade (P1-4)\n\n"

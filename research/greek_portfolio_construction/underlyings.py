@@ -205,6 +205,7 @@ def vrp(
     """ATM ~30-day IV at each ORD decision against the realized vol of the 21 sessions after it."""
     ivs = pl.concat([pl.read_parquet(p).select("name", "decision", "f_iv") for p in paths])
     ivs = ivs.unique(["name", "decision"]).drop_nulls("f_iv").filter(pl.col("f_iv").is_not_nan())
+    ivs = ivs.sort("name", "decision")  # `unique` doesn't keep order: sum in a fixed one
     under = pl.read_parquet(ORD / "underlying.parquet")
     out: list[dict[str, Any]] = []
     for name in ivs["name"].unique().to_list():

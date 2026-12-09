@@ -132,16 +132,18 @@ gpc-pull *ARGS:
 gpc *ARGS:
     {{uv}} python -m research.greek_portfolio_construction.cli {{ARGS}}
 
-# GPC-01 Phase 2 from the caches only (no network): `just gpc2 coverage`, `just gpc2 plan` →
-# research/greek_portfolio_construction/phase2/results/
+# GPC-01 Phase 2 from the caches only (no network): `just gpc2 coverage`, `just gpc2 plan`,
+# `just gpc2 run [--only NAMES]` → research/greek_portfolio_construction/phase2/results/
 gpc2 *ARGS:
     {{uv}} python -m research.greek_portfolio_construction.phase2.cli {{ARGS}}
 
-# GPC-01 Phase 2's stage 0 (PO, GP-14): bounded LSEG probes (hourly depth, listings and steps,
-# spin-offs) into data_cache/gpc2/stage0/, and Phase 1's correction data into data_cache/gpc/,
-# never overwritten. --plan-only first. Credentials as corp-probe's
+# GPC-01 Phase 2's approved LSEG pulls, `--stage stage0|hourly|basis|step1` (PO, GP-14, GP-23,
+# GP-25): stage 0's probes, Group A's hourly window and its cost-basis calls (stage T), and step
+# 1's M30P, M30C, Q90 and H90, into data_cache/gpc2/
+# (stage 0's Phase 1 data into data_cache/gpc/), never overwritten; a rerun resumes. --plan-only
+# first. Credentials as corp-probe's
 gpc2-pull *ARGS:
-    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.greek_portfolio_construction.phase2.cli stage0 {{ARGS}}
+    if [ -f .env ]; then set -a; . ./.env; set +a; fi; {{uv}} python -m research.greek_portfolio_construction.phase2.cli pull {{ARGS}}
 
 # ORD's research from the cache only (no LSEG): discovery, friction, dev IDS, validate IDS, ledger,
 # select, final, report → research/option_return_discovery/results/
