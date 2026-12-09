@@ -78,6 +78,13 @@ def in_spy(
     return out
 
 
+def hold(days: Sequence[date], x: Inputs, rates: Sequence[float], start: float) -> list[float]:
+    """Buy-and-hold of the underlying on the same dates: the whole capital in shares at the first
+    close, its dividends kept in cash at the T-bill (GP-26's passive comparison)."""
+    return point_in_time(days, x, [start, *([0.0] * (len(days) - 1))], [0] * len(days), rates,
+                         start)  # fmt: skip
+
+
 def full_period(
     days: Sequence[date],
     x: Inputs,

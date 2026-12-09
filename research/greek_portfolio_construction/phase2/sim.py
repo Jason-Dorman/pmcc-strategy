@@ -48,6 +48,20 @@ CASH_SETTLED = frozenset({"XSP"})
 
 
 @final
+@dataclass(frozen=True, slots=True)
+class Want:
+    """A contract a rule needed and the caches don't hold (GP-26): the top-up's input. `strikes`
+    are the candidates on the fine step, from the band's edge to past the rule's target."""
+
+    day: date
+    root: str
+    expiry: date
+    right: str
+    strikes: tuple[float, ...]
+    why: str
+
+
+@final
 @dataclass(slots=True)
 class Order:
     """A frozen trade for the next session: the contracts and quantities never change."""
@@ -80,6 +94,8 @@ class Sim:
         self.close_shares_next = False
         self.cidx = -1  # the cycle the day's flows belong to
         self.stress_cache: dict[tuple[date, str], tuple[float, float | None]] = {}
+        self.wants: list[Want] = []  # what the top-up should ask (GP-26)
+        self.exit_level: Level | None = None  # the level the last exit's side filled at
 
     # --- the loop --------------------------------------------------------------------------------
 
@@ -159,14 +175,23 @@ class Sim:
         """§1, §5.3: an exit fills side by side. A side (the puts, the calls) whose legs all have a
         two-sided quote closes together, at the run's level or else natural, where its price stays
         inside the side's payoff (GP-23 §2); a side with a leg unquoted, or no valid price, stays
-        queued and is retried at each later session. No leg leaves its side alone. True if every
-        leg filled."""
+        queued and is retried at each later session. No leg leaves its side alone. A rule that
+        closes part of a side (B1r's front) is checked with the side's other legs valued at the
+        same level, when they are quoted, so the part can't fill at a price the whole side's
+        quotes rule out (GP-26). True if every leg filled."""
         done: list[tuple[C, int]] = []
         for right in dict.fromkeys(c.right for c, _ in legs):
             side = [(x, q) for x, q in zip(legs, quotes, strict=True) if x[0].right == right]
             if any(q is None or q.mid is None for _, q in side):
                 continue
-            level = self.close_level([x for x, _ in side], [q for _, q in side])
+            check = [x for x, _ in side], [q for _, q in side]
+            rest = [(g.c, -g.qty) for g in self.legs if g.c.right == right and (g.c, -g.qty)
+                    not in check[0]]  # fmt: skip
+            rest_q = [self.book.q(c, day) for c, _ in rest]
+            if rest and all(q is not None and q.mid is not None for q in rest_q):
+                check = check[0] + rest, check[1] + rest_q
+            level = self.close_level(*check)
+            self.exit_level = level
             if level is None:
                 text = "; ".join(f"{n:+d} {label(c)}" for (c, n), _ in side)
                 self.event(day, "exit not executable", text)

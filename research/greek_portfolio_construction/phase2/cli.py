@@ -7,9 +7,10 @@
   `results/`.
 - `pull --stage S`: the one command here that contacts LSEG, for the approved pulls only:
   `stage0` (DATA_PLAN §3.2; PO, GP-14), `hourly` (Group A's hourly window; GP-23 §3), `basis`
-  (stage T: the cost-basis calls the original wheel's W-C3 needs in that window; GP-23 §3) and
-  `step1` (M30P, M30C, Q90, H90; GP-23 §4). `--plan-only` first; for `hourly` it runs the
-  bounded probe the estimate needs.
+  (stage T: the cost-basis calls the original wheel's W-C3 needs in that window; GP-23 §3),
+  `step1` (M30P, M30C, Q90, H90; GP-23 §4), `step2` (L180, LEAP; GP-26), `step3` (W7; GP-26)
+  and `topup` (the band gaps' and cost-basis contracts the runs find missing, in rounds; GP-26).
+  `--plan-only` first; for `hourly` it runs the bounded probe the estimate needs.
 """
 
 from dataclasses import asdict
@@ -78,18 +79,25 @@ class PullStage(StrEnum):
     STAGE0 = "stage0"
     HOURLY = "hourly"
     STEP1 = "step1"
+    STEP2 = "step2"
+    STEP3 = "step3"
     BASIS = "basis"
+    TOPUP = "topup"
 
 
 @app.command()
 def pull(
     stage: Annotated[
-        PullStage, typer.Option(help="stage0, hourly, basis (GP-23 §3) or step1 (§4).")
+        PullStage,
+        typer.Option(help="stage0, hourly, basis (GP-23 §3), step1 (§4), step2, step3 or topup."),
     ],
     plan_only: Annotated[bool, typer.Option("--plan-only", help="Print the estimate.")] = False,
     session: Annotated[SessionKind, typer.Option(help="auto, platform or desktop.")] = (
         SessionKind.AUTO
     ),
+    scope: Annotated[
+        int, typer.Option(help="topup: ask scopes 1 to N (GP-26; 4, A1's and A4's, needs the PO).")
+    ] = 3,
 ) -> None:
     """The approved LSEG pulls, into data_cache/gpc2/ (never overwriting; a rerun resumes)."""
     import logging
@@ -106,16 +114,24 @@ def pull(
     if stage is PullStage.BASIS:
         _basis(today, plan_only, session)
         return
-    if stage is PullStage.STEP1:
+    if stage is PullStage.TOPUP:
+        from research.greek_portfolio_construction.phase2 import topup
+
+        topup.run_rounds(today, plan_only, lambda: open_session(session_kind(session)), scope)
+        return
+    if stage in (PullStage.STEP1, PullStage.STEP2, PullStage.STEP3):
         from research.greek_portfolio_construction.phase2 import step1
 
-        est = step1.plan_now(today)
+        est = step1.plan_now(today, stage.value)
         typer.echo(f"plan: {est}")
         if plan_only:
             return
+        if not est.within_approved:
+            typer.echo(f"{stage.value}: {est.asked} RICs exceeds the approval; ask the PO")
+            raise typer.Exit(1)
         with open_session(session_kind(session)) as provider:
-            tally = step1.pull(provider, today)
-        typer.echo(f"step 1: {tally['api_calls']} API calls, {tally['seconds']} s")
+            tally = step1.pull(provider, today, stage.value)
+        typer.echo(f"{stage.value}: {tally['api_calls']} API calls, {tally['seconds']} s")
         return
     from research.greek_portfolio_construction.phase2 import hourly
 
@@ -185,6 +201,21 @@ def run_cmd(
     names = [n.strip() for n in only.split(",") if n.strip()] or None
     results = rn.run_all(workers, names)
     _results(results)
+
+
+@app.command("audit")
+def audit_cmd(
+    workers: Annotated[int, typer.Option(help="Processes, a name each.")] = 4,
+) -> None:
+    """GP-26 §4: B1r's state, sizing and accounting audit → results/b1r_audit.csv and
+    results/local/b1r_paths.csv, then rewrites summary.md so its §23 reads them. From the
+    caches only."""
+    from research.greek_portfolio_construction.phase2 import audit, report
+
+    counts, worst = audit.audit(workers=workers)
+    _write(_frame(counts), "b1r_audit.csv")
+    _write(_frame(worst), "local/b1r_paths.csv")
+    typer.echo(f"wrote {report.write().relative_to(RESULTS.parents[3])}")
 
 
 def _results(results: "list[Any]") -> None:

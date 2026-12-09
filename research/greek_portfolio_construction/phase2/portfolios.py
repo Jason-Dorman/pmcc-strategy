@@ -69,7 +69,13 @@ def rates_on(days: Sequence[date], kind: str) -> list[float]:
 
 def _metrics(path: Path, start: float, days: Sequence[date]) -> dict[str, object]:
     return metrics.summary(
-        path.days, path.equity, rates_on(days, "tbill"), path.committed, path.cycle_pnl, start
+        path.days,
+        path.equity,
+        rates_on(days, "tbill"),
+        path.committed,
+        path.cycle_pnl,
+        start,
+        path.interest,
     )
 
 
@@ -197,7 +203,7 @@ def _prefixed(m: Mapping[str, Any], prefix: str) -> dict[str, Any]:
 
 
 def _drawdown(equity: Sequence[float]) -> dict[str, Any]:
-    _, recovery, underwater, longest = metrics.drawdown(equity)
+    _, recovery, underwater, longest = metrics.drawdown(equity, equity[0])
     return {"recovery_sessions": recovery, "underwater_share": underwater, "longest": longest}
 
 
@@ -517,12 +523,15 @@ def eligible(days: Sequence[date]) -> bool:
 
 
 def boot_path(tag: Mapping[str, Any], path: Path, start: float) -> dict[str, Any]:
+    """The run's daily returns from its starting capital, ended at its ruin if it was ruined
+    (the −100% return is kept, so the resampling can draw it; GP-26)."""
     row = {**tag, "eligible": eligible(path.days)}
     hist = metrics.milestones(path.days, path.equity, bootstrap.MILESTONES)
-    if not row["eligible"] or path.equity[-1] <= 0:
+    if not row["eligible"]:
         return row | hist
-    daily = metrics.returns(path.equity).tolist()
-    return row | hist | bootstrap.simulate(daily, start)
+    eq, ruin = metrics.absorb(path.equity)
+    daily = metrics.returns([start, *(eq if ruin is None else eq[: ruin + 1])]).tolist()
+    return row | hist | {"history_ruined": ruin is not None} | bootstrap.simulate(daily, start)
 
 
 def _boot_variant(sid: str, level: str, timing: str) -> bool:

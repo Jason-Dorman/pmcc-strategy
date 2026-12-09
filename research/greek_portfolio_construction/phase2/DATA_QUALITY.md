@@ -3,7 +3,8 @@
 This file records what the data can and can't support. Part 1 is stage 0, the bounded LSEG
 probe the PO approved (GP-14). Part 2 is what Phase 1's corrections found, and how GP-23 changed
 it. Parts 3 to 5 are the hourly window, step 1 and stage T (GP-23 §3, §4; GP-25), each written
-after it ran. Part 6 counts the gaps the runs met (GP-23 §6), from `just gpc2 run`.
+after it ran. Parts 6 to 8 are step 2, step 3 and the top-up (GP-26), part 9 the hole in F's
+contracts they found, and part 10 counts the gaps the runs met (GP-23 §6), from `just gpc2 run`.
 
 ## 1. Stage 0 (2026-12-08)
 
@@ -261,63 +262,142 @@ points are these.
   filled. This is part of the hourly window's scope (§3): together the two pulls asked 8,580
   contracts against the provisional ~4,000.
 
-## 6. Gaps in the runs (GP-23 §6)
+## 6. Step 2: L180 and LEAP (GP-26; pulled 2026-12-09)
+
+- **The plan, shown before the pull:** 7,812 contracts (L180 6,875, LEAP 1,355, overlapping), of
+  which 880 were reused and 6,932 asked, 146 of them under adjusted roots; 704 windows, about
+  4,550 calls before misses, 25 MB, 7 to 23 minutes. Within the approved 5,733 to 8,209 RIC
+  requests.
+- **What came back:** 6,239 of 6,932 answered (90%), 1,427 API calls, 2 retried, 24 minutes.
+  The retries were dropped connections, each answered on the second try.
+- **By year** (asked → answered): 2018 752 → 718; 2019 709 → 639; 2020 1,141 → 853; 2021 939 →
+  864; 2022 945 → 887; 2023 735 → 715; 2024 655 → 635; 2025 723 → 691; 2026 333 → 237.
+- **The misses (693) are whole-dollar strikes where wider steps list:** none are half-dollar.
+  INTC 330, TLT 149, PFE 119, T 38, XLF 22, F 18, SOFI 17. Far expiries list $2.50 or $5 steps
+  away from the money, as stage 0 found (§1.2). That settles an open point (§11): the far-expiry
+  gaps are unlisted strikes, not unquoted sessions. 122 are unexpired contracts at
+  the same off-grid strikes.
+- **How deep the bars go:** every name's LEAP bars start at the first need (634 to 669 days
+  before expiry), except F's (§9).
+
+## 7. Step 3: W7 (GP-26; pulled 2026-12-09)
+
+- **The plan, shown before the pull:** 43,525 contracts, of which 12,471 were reused (the hourly
+  window's and ORD's) and 31,054 asked, 13 under adjusted roots; 2,629 windows, about 2,960
+  calls before misses, 3 MB, 31 to 104 minutes. Within the approved 41,028 to 42,234 RIC
+  requests once the reused contracts are taken off.
+- **What came back:** 29,907 of 31,054 answered (96%), 3,851 API calls, 1 retried, 50 minutes.
+- **By year** (asked → answered): 2018 3,376 → 3,305; 2019 3,418 → 3,399; 2020 4,347 → 4,064;
+  2021 4,039 → 3,907; 2022 4,299 → 4,007; 2023 3,952 → 3,799; 2024 3,958 → 3,849; 2025 3,642 →
+  3,554; 2026 23 → 23 (the hourly window covers the rest of 2026).
+- **The misses (1,147) are mostly half-dollar strikes** (927) where whole dollars list: TLT 584,
+  F 243, XLF 106, INTC 101, T 67, PFE 30, SOFI 16. F's include the whole of its February and
+  March weeklies of 2023 to 2025 (§9).
+
+## 8. The top-up: the runs' own gaps (GP-26; pulled 2026-12-09)
+
+- **What it asks:** each round rebuilds the panels, runs every daily strategy and variant, and
+  asks the contracts their gap events name and nothing held or already missed. GP-26 splits
+  them into scopes, asked in the PO's order: 1, the band gaps (the 2020-02-24 C1 and C2 entries
+  and the 2019-12-23 hedge renewal among them); 2, A2's cost-basis calls and B1r's kept strike;
+  3, A5's and A6's longs and calls; 4, A1's and A4's calls over the full window, held for the PO.
+- **Round 1's plan:** 15,281 contracts across all four scopes (band gaps 883, A2's cost basis
+  2,735, B1r 37, A5 and A6 77, A1 and A4 11,549); 3.8 MB; 15 to 51 minutes. Scopes 1 to 3
+  asked 3,732.
+- **The rounds:**
+  - r1: 3,732 asked, 1,782 answered, 2,486 API calls, 869 seconds;
+  - r2: 267 asked (what r1's answers led the paths to), 95 answered, 227 calls, 82 seconds;
+  - r3: 15 asked, 1 answered, 17 calls, 5 seconds. Its plan left only 1 B1r and 14 A5 or A6
+    contracts outside scope 4: the top-up has converged.
+- **By scope** (distinct contracts wanted, then missed):
+  - **band gaps:** 1,275, of which 58 missed. The contracts past step 1's band exist and are now
+    held, including all those of the 2020-02-24 entries and the 2019-12-23 renewal;
+  - **B1r's kept strikes:** 41, none missed;
+  - **A5 and A6:** 106, of which 44 missed (whole-dollar strikes on wide-step expiries);
+  - **A2's cost basis:** 3,069, of which 2,008 missed. These are calls far above the market on
+    the names that fell (TLT at 150 to 165 in 2021–22, INTC at about 54, PFE at about 53, T at
+    36.50, SOFI at 15 to 18, F at 12 to 17), about half of them half-dollar. A short-dated
+    expiry lists no strike that far out, so W-C3 rightly finds no call there; these are not gaps
+    in LSEG.
+- **The misses by name** (2,136 requests): TLT 801, T 400, PFE 341, INTC 318, SOFI 134, F 119,
+  SPY 19, XLF 2, IWM 2.
+
+## 9. F's adjusted contracts, 2023 to 2025
+
+- **What is missing:** every F contract alive across mid-February of 2023, 2024 and 2025.
+  Step 1's and step 2's misses for F's February and March expiries are 17 and 18 (2023), 15
+  and 13 (2024), 16 and 13 (2025); W7's weeklies answer until mid-February, then none through
+  March (into early April in 2025). F's January LEAPs of 2024 to 2027 start only 231 to 330 days
+  before expiry, against 634 to 669 days for every other name.
+- **The likely cause:** F paid supplemental dividends in February 2023 ($0.65), 2024 ($0.18)
+  and 2025 ($0.15), each above the $0.125 a share at which OCC adjusts the contracts for a
+  special cash dividend. When it does, the open
+  contracts move to an adjusted root, as T's and PFE's did at their spin-offs (§1.3), and the
+  standard root lists only contracts opened after. This is inferred from the pattern, not
+  probed.
+- **What it does to the runs:** F's L180 medians are 55 to 99 DTE for 2024–26, and A5 and A6 on
+  F hold no long from July 2023 to April 2026 (A6 F has 5 cycles and 905 "no selectable long"
+  gap events). F's A1, A2 and A4 lose the weeks across each ex-date. No other name shows it.
+- **Not pulled:** finding the adjusted root needs a probe, and using it needs the spin-off rule
+  of `SPEC.md` §5.4 extended to special dividends. Both are for the PO.
+
+## 10. Gaps in the runs (GP-23 §6)
 
 Counted from the runs' own events (`results/local/gaps.csv`, every variant; the figures here are
-the natural, next-session runs; `results/summary.md` §8 has them by strategy and year).
+the natural, next-session runs of 2026-12-09; `results/summary.md` §8 has them by strategy and
+year). A strategy that finds nothing to hold searches again at the next session or decision and
+logs each search, so the counts are of searches, not of distinct contracts.
 
-- **By kind** (1,298 events): `data gap` 632 (no selectable contract at a decision),
-  `beyond the band` 263 (the rule's contract lay past what step 1 asked; SPEC GP-25 › The band's
-  edge), `mark rejected` 184 (a day's mids outside the side's possible values), `exit not
-  executable` 98, `no executable quote` 48 with as many `quote rejected` (an entry priced
-  outside its payoff at both its level and natural), `entry dropped` 25 (a frozen entry never
-  quoted before the next decision).
-- **By year:** 2018 148, 2019 94, 2020 184, 2021 114, 2022 157, 2023 143, 2024 154, 2025 144,
-  2026 160 (to November). No year is free of them; 2020 has the most.
-- **By name:** TLT 288, XSP 207, XLF 121, T 115, F 107, SOFI 105, PFE 101, SPY 99, IWM 76,
-  INTC 68, GLD 11.
-- **What they are, mostly:**
-  - **A2's cost basis (394 of the 632 data gaps):** after an assignment W-C3 wants a call at or
-    above the cost basis, and step 1's M30C band (around the money) often stops below it on the
-    names that fell: T 91, F 79, TLT 66, PFE 65, INTC 50, SOFI 33, XLF 10 decisions. A2 then
-    holds the shares without a call until the price comes back to the band, so on those names
-    it behaves partly as A0. Stage T asked these calls for A1 and A1h only (§5); asking them
-    for A2 would be a new pull, which GP-23 doesn't authorise.
-  - **The band's edge (263):** C2 100, C1 89, A4 47, D1 9, A3 8, B2 6, A2 4. Step 1's bands were
-    sized from trailing 60-session realized volatility (DATA_PLAN §3.1), and a Δ≈0.20 put (C1,
-    C2) or Δ≈0.16 put (D1) sits further out when implied volatility runs above realized, as it
-    does in put skew and before a crash. A credit spread's wing, a further 1.5% out, often lay
-    past the band in calm months too: 226 of the 263 fall outside the named episodes. The ones
-    that matter most are inside them:
-    - **2020-02-24**, the entry that would have held C1 and C2 through the 2020 crash, on SPY
-      (its wing, the 298 strike), IWM and XSP (the Δ≈0.20 short);
-    - **2019-12-23**, D1's renewal that would have held its hedge through the same crash, and
-      six more D1 renewals from September 2020 to December 2021.
+- **By kind** (6,064 events): `data gap` 4,188 (no selectable contract at a decision), `beyond
+  the band` 1,387 (the rule's contract may lie past what was asked; SPEC GP-25 › The band's edge),
+  `mark rejected` 231, `exit not executable` 122, `no executable quote` 48 with as many `quote
+  rejected`, `entry dropped` 40.
+- **By year:** 2018 612, 2019 216, 2020 531, 2021 619, 2022 860, 2023 757, 2024 1,040, 2025
+  1,031, 2026 398 (to November).
+- **By strategy, and what they are:**
+  - **A1 (1,834), over the full window:** 1,825 are weeks after an assignment whose cost basis
+    lay above the W7 band: the calls held for top-up scope 4 (GP-26), not pulled. A1 then holds
+    the shares without a call, as A2 did before the top-up. PFE 357, INTC 351, T 339, TLT 328,
+    F 290, SOFI 152, XLF 21.
+  - **A2 (148 data gaps, from 394; and 15 dropped entries):** the top-up filled the cost-basis calls that are listed. The 147 left
+    are decisions whose calls were asked and aren't listed (§8). The engine still logs them as
+    gaps, because a miss leaves no row in the panel; what A2 does is the same either way (no
+    call). The top-up asked four of the name's measured steps past the basis, so where a wider
+    step lists further out, a listed call beyond those four was not asked (§11).
+  - **A4 (829):** 663 `beyond the band` searches for the long (F 285, most of them its 2023–25
+    hole, §9; T 160; SOFI 82; PFE 61; XLF 42; INTC 27; TLT 6), and 153 with no selectable long
+    at all. Most are A4's longs that top-up scope 4 holds.
+  - **A5 and A6 (1,282 each):** 927 sessions with no selectable long, most of them F's from July
+    2023 (§9), and 355 `beyond the band`: T's 314 (2018, 2020–22), where the deep in-the-money
+    LEAPs quote so wide that even the lowest listed strike computes to Δ≈0.77, below the rule's
+    Δ≈0.8, and lower strikes are not listed (the top-up asked them); and F's 38.
+  - **C1 (145) and C2 (284):** the band gaps are gone but for 3 and 6 (wings the top-up's misses
+    left unlisted); no two-sided quote at the rule's wing (C1 17, C2 39); and the bad quotes of
+    before: C2's 156 rejected marks and 66 unexecutable exits (XSP and TLT), C1's 40 rejected
+    entries.
+  - **B1, B1r, B2 (48, 61, 39):** no strike both expiries list, rejected marks and unexecutable
+    exits.
+  - **D1 (6):** rejected marks only. Its 2019-12-23 renewal and the six of September 2020 to
+    December 2021 now hold their spreads.
+- **The 2020 crash is in the record:** C1's and C2's 2020-02-24 entries on SPY (the 303/298 put
+  spread), IWM and XSP were taken and held to the crash, and D1's hedge was in place.
 
-    The first three runs read these as unlisted and took the band's last strike, a narrower
-    spread or a nearer delta; every result now treats them as gaps (SPEC GP-25).
-  - **A3, C1, C2: no put at the target** (63 for A3) and **no quote at the rule's wing** (C1 15,
-    C2 36): the strike was asked but had no two-sided quote that day.
-  - **B1, B1r, B2: no strike both expiries list, or no selectable long** (16 to 26 each).
-  - **Bad quotes on XSP and TLT:** C2 TLT 67 and C2 XSP 26 rejected marks; C1 XSP 27 and C1 TLT
-    13 rejected entries (XSP's quotes were wide in 2018 and 2020); C2 XSP 18 unexecutable exits.
-- **In the stress episodes:** the 2020 recovery has the most (C1 53, C2 27, mostly XSP's rejected
-  entries), then the 2022 bear market (A2's 42 cost-basis gaps; C2 36). The 2020 crash itself
-  has few events (C1 6, C2 7, A2 5, A3 3), but they include the band gaps above, which are why
-  neither C1, C2 nor D1 held a position through it. February 2018's spike has C1's 19.
+## 11. Still open
 
-## 7. Still open
-
-- Whether the far-expiry gaps in 1.2 are unlisted strikes or unquoted sessions. A full pull of
-  L180 and LEAP settles it, and its sidecars keep every miss.
-- How deep LSEG's daily bars go for expired contracts before 2021. ORD's 2017–2026 cache suggests
-  far enough, but stage 0 didn't test before December 2021.
 - Whether LSEG's quotes are the NBBO (LDG §4.14), and the daily final quote's timing (GP-06).
   Neither changed. TLT's daily quote may be later than 16:00 (§3).
-- A2's calls at or above the cost basis outside the M30C band (§6): 394 decisions, most on T,
-  F, TLT, PFE and INTC. A pull like stage T's for A2 would settle it; GP-23 doesn't authorise
-  one.
-- The contracts past step 1's band (§6): 263 decisions, among them C1's and C2's entry before
-  the 2020 crash and D1's renewal before it. A top-up of those strikes (each gap's contracts
-  from the band's edge to the rule's target, from its decision to expiry) would settle it; it
-  is a new pull, not authorised.
+- **Top-up scope 4:** A1's and A4's cost-basis calls and longs over the full window (11,336
+  contracts in round 3's plan, about 76,000 contract-sessions). Until it is pulled, A1 over the
+  full window holds bare shares after most assignments (1,825 weeks), and A4 logs its longs past
+  the band. It awaits the PO (GP-26).
+- **F's adjusted contracts, 2023 to 2025** (§9): a probe for the adjusted root, and a rule for
+  special dividends like the spin-off rule. Both are for the PO.
+- **Calls beyond the four steps the top-up asked** past A2's and A1's cost basis, where a wider
+  step lists further out. Asking them would extend scope 2's want; it is not authorised.
+- **Asked-and-unlisted contracts read as gaps.** The engine's band-edge test sees what the panel
+  holds, not what was asked and missed, so T's LEAP longs and A2's unlisted calls are logged as
+  gaps though the contracts don't exist. The behaviour is the rule's either way; only the label
+  differs.
+- **Settled since the last report:** the far-expiry gaps are unlisted strikes (§6); LSEG's daily
+  bars for expired contracts go back to 2018 on every name (steps 2 and 3, §6 and §7); the band
+  gaps (§8) and the A2 cost-basis question (§8) are pulled.

@@ -3,6 +3,7 @@
 from datetime import date
 
 import polars as pl
+import pytest
 
 from research.greek_portfolio_construction.phase2 import step1 as s1
 
@@ -61,3 +62,35 @@ def test_gp23_one_window_per_year_root_and_expiry() -> None:
         (2018, "SPY", date(2019, 3, 15)),
         (2019, "SPY", date(2019, 3, 15)),
     ]
+
+
+def test_gp26_steps_2_and_3_reuse_phase_2s_pulls_and_never_reask_a_miss(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    e = date(2020, 1, 17)
+    k = {s: s1.Key("F", "F", e, "C", s) for s in (10.0, 11.0, 12.0)}
+    needs = {key: s1.Need(key, date(2019, 3, 1), e, {"L180"}) for key in k.values()}
+    held = pl.DataFrame(
+        {"name": ["F"], "expiry": [e], "right": ["C"], "strike": [10.0],
+         "first_day": [date(2019, 2, 1)], "last_day": [e]}
+    )  # fmt: skip
+    empty = held.clear()
+
+    def fake_needs(cfg: object, stages: object) -> dict[s1.Key, s1.Need]:
+        return needs
+
+    def fake_index(names: object) -> pl.DataFrame:
+        return empty
+
+    def fake_held(names: object) -> tuple[pl.DataFrame, set[s1.Key]]:
+        return held, {k[11.0]}
+
+    monkeypatch.setattr(s1, "needs", fake_needs)
+    monkeypatch.setattr(s1.sources, "cached_index", fake_index)
+    monkeypatch.setattr(s1, "gpc2_held", fake_held)
+    cfg: dict[str, object] = {"window": {"data_end": date(2026, 12, 3)}}
+    _, asked, reused = s1.to_ask("step2", cfg)
+    assert reused == {k[10.0]}  # step 1 already holds it
+    assert set(asked) == {k[12.0]}  # 11.0 was asked before and missed
+    _, asked1, _ = s1.to_ask("step1", cfg)
+    assert set(asked1) == set(k.values())  # step 1 itself reuses only ORD and CORP

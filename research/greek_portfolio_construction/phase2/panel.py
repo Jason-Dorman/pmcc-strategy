@@ -1,7 +1,8 @@
 """Each name's daily option quotes, from every cache that holds them, with IV and Greeks.
 
 Sources, in order of preference when two hold the same contract-day (all are LSEG's daily bars):
-step 1's pull (`data_cache/gpc2/step1/`), the hourly window's daily bars
+the staged pulls and the top-up (`data_cache/gpc2/step1/`, `step2/`, `step3/`, `topup/r*/`;
+GP-23 §4, GP-26), the hourly window's daily bars
 (`data_cache/gpc2/hourly/daily/`), ORD's panels and CORP's XSP chains. A contract is keyed by its
 root as well as its terms: T1 and PFE1 (the spin-offs' adjusted contracts) are not T and PFE, and
 their rows from the ex-date on are dropped, since their deliverable then includes the spun-off
@@ -19,10 +20,10 @@ import polars as pl
 from research.greek_portfolio_construction.phase2 import inputs as inp
 from research.greek_portfolio_construction.phase2 import sources, vbsm
 from research.greek_portfolio_construction.phase2.stage0 import root_of
-from research.greek_portfolio_construction.phase2.step1 import SPINOFFS
+from research.greek_portfolio_construction.phase2.step1 import SPINOFFS, STEPS
 
 PANEL = sources.DATA / "gpc2" / "panel"
-STEP1 = sources.DATA / "gpc2" / "step1"
+GPC2 = sources.DATA / "gpc2"
 HOURLY_DAILY = sources.DATA / "gpc2" / "hourly"  # its daily/ and stage T's basis/*/daily/
 FIELDS = {
     "BID": "bid",
@@ -73,7 +74,8 @@ def _scan(paths: list[Path], name: str, root: str | None, source: int) -> list[p
 
 def long_rows(name: str) -> pl.DataFrame:
     root = root_of(name)
-    years = [p for p in sorted(STEP1.glob("*.parquet")) if p.stem.isdigit()]
+    years = [p for s in STEPS for p in sorted((GPC2 / s).glob("*.parquet")) if p.stem.isdigit()]
+    years += sorted(p for p in (GPC2 / "topup").glob("r*/*.parquet") if p.stem.isdigit())
     frames = _scan(years, name, None, 0)
     frames += _scan(sorted(HOURLY_DAILY.glob("**/daily/*.parquet")), name, root, 1)
     if name == "XSP":

@@ -267,9 +267,13 @@ def boot_table() -> list[str]:
     for m in (10_000, 25_000, 50_000, 100_000):
         cols += [(f"m{m}_p_not_reached", f"P(no ${m // 1000}k)", "pct"),
                  (f"m{m}_years_p50", f"${m // 1000}k median yrs", "num")]  # fmt: skip
-    cols += [("dd25_from_peak", "P(−25% from peak)", "pct"),
-             ("dd50_from_peak", "P(−50% from peak)", "pct"),
-             ("below_50pct_start", "P(< half the start)", "pct")]  # fmt: skip
+    cols += [("m25000_dd25_before", "P(−25% before $25k)", "pct"),
+             ("m25000_dd50_before", "P(−50% before $25k)", "pct"),
+             ("dd25_from_peak", "P(−25% from peak, 20y)", "pct"),
+             ("dd50_from_peak", "P(−50% from peak, 20y)", "pct"),
+             ("below_50pct_start", "P(< half the start)", "pct"),
+             ("p_ruin", "P(ruin)", "pct"),
+             ("history_ruined", "History ruined", "str")]  # fmt: skip
     return table(f.sort("strategy", "name", "capital", "sizing"), cols)
 
 
@@ -284,7 +288,7 @@ def ladder_table() -> list[str]:
 
 def a1_table(runs: pl.DataFrame) -> list[str]:
     f = runs.filter(
-        pl.col("strategy").is_in(["A1", "A1h", "A4", "A4h"])
+        pl.col("strategy").is_in(["A1w", "A1h", "A4w", "A4h"])
         & (pl.col("rate") == "tbill")
         & (pl.col("capital") == HEAD_CAPITAL)
         & (pl.col("sizing") == "one")
@@ -348,6 +352,107 @@ def bound_table() -> list[str]:
     return table(g.sort("strategy"), cols)
 
 
+def _slice(runs: pl.DataFrame, sizing: str = "risk-reinvest") -> pl.DataFrame:
+    """$7,000, T-bill, natural fills, next-session (A0 and the hourly runs: their own)."""
+    if runs.is_empty():
+        return runs
+    return headline(runs, sizing, "natural").filter(~pl.col("strategy").is_in(["A1h", "A4h"]))
+
+
+PROFIT_COLS = (
+    ("strategy", "Strategy", "str"), ("name", "Name", "str"),
+    ("window_start", "From", "str"), ("cagr", "CAGR", "pct"),
+    ("positions", "Positions", "str"), ("win_rate", "Won", "pct"),
+    ("avg_winner", "Avg winner", "usd"), ("avg_loser", "Avg loser", "usd"),
+    ("payoff_ratio", "Payoff", "num"), ("profit_factor", "Profit factor", "num"),
+    ("profitable_weeks", "Weeks +", "pct"), ("profitable_months", "Months +", "pct"),
+    ("sharpe", "Sharpe", "num"), ("sortino", "Sortino", "num"),
+    ("max_drawdown", "Max DD", "pct"), ("longest_underwater", "Longest under water", "str"),
+    ("capital_use_avg", "Capital used", "pct"),
+)  # fmt: skip
+
+EXCESS_COLS = (
+    ("strategy", "Strategy", "str"), ("name", "Name", "str"),
+    ("pnl", "Account P&L", "usd"), ("interest_earned", "Of it, interest", "usd"),
+    ("trading_pnl", "Trading P&L", "usd"), ("cagr", "CAGR", "pct"),
+    ("cagr_vs_cash", "vs cash", "pct"), ("cagr_vs_pit", "vs exposure-matched", "pct"),
+    ("cagr_vs_hold", "vs holding the name", "pct"), ("cagr_vs_spy", "vs SPY", "pct"),
+    ("ruined", "Ruined", "str"), ("min_equity", "Lowest equity", "usd"),
+)  # fmt: skip
+
+
+def profit_table(runs: pl.DataFrame) -> list[str]:
+    return table(_slice(runs), PROFIT_COLS)
+
+
+def excess_table(runs: pl.DataFrame) -> list[str]:
+    return table(_slice(runs), EXCESS_COLS)
+
+
+def fixed_table(runs: pl.DataFrame) -> list[str]:
+    """Each sizing's CAGR side by side: fixed units against reinvesting."""
+    f = runs.filter(
+        (pl.col("rate") == "tbill")
+        & (pl.col("capital") == HEAD_CAPITAL)
+        & ((pl.col("level") == "natural") | (pl.col("strategy") == "A0"))
+        & ((pl.col("timing") == "next-session") | (pl.col("strategy") == "A0"))
+    )
+    if f.is_empty():
+        return ["(no rows)", ""]
+    return _pivot(f.pivot(on="sizing", index=["strategy", "name"], values="cagr").sort(
+        "strategy", "name"))  # fmt: skip
+
+
+def by_strategy(runs: pl.DataFrame) -> list[str]:
+    """Across names: how many made trading money apart from interest, and the median edges."""
+    f = _slice(runs)
+    if f.is_empty():
+        return ["(no rows)", ""]
+    g = f.group_by("strategy").agg(
+        pl.len().alias("names"),
+        (pl.col("trading_pnl") > 0).sum().alias("trading_positive"),
+        (pl.col("cagr_vs_cash") > 0).sum().alias("beat_cash"),
+        (pl.col("cagr_vs_pit") > 0).sum().alias("beat_matched"),
+        pl.col("ruined").sum().alias("ruined"),
+        pl.col("cagr").median().alias("cagr"),
+        pl.col("cagr_vs_cash").median().alias("vs_cash"),
+        pl.col("cagr_vs_pit").median().alias("vs_pit"),
+        pl.col("win_rate").median().alias("won"),
+        pl.col("profit_factor").median().alias("pf"),
+        pl.col("capital_use_avg").median().alias("used"),
+    )
+    cols = (("strategy", "Strategy", "str"), ("names", "Names", "str"),
+            ("trading_positive", "Trading P&L > 0", "str"), ("beat_cash", "Beat cash", "str"),
+            ("beat_matched", "Beat exposure-matched", "str"), ("ruined", "Ruined", "str"),
+            ("cagr", "Median CAGR", "pct"), ("vs_cash", "Median vs cash", "pct"),
+            ("vs_pit", "Median vs matched", "pct"), ("won", "Median won", "pct"),
+            ("pf", "Median profit factor", "num"),
+            ("used", "Median capital used", "pct"))  # fmt: skip
+    return table(g.sort("strategy"), cols)
+
+
+def audit_table() -> list[str]:
+    f = _read("b1r_audit.csv")
+    if f.is_empty():
+        return ["(no rows)", ""]
+    state = f.filter(pl.col("check") == "state")
+    acct = f.filter(pl.col("check") == "account")
+    g = acct.group_by("sizing").agg(
+        pl.len().alias("paths"),
+        pl.col("retained_over_units").sum().alias("over"),
+        (pl.col("unreconciled").abs() > 0).sum().alias("unreconciled"),
+        pl.col("ruined").sum().alias("ruined"),
+        (pl.col("negative_cash_days") > 0).sum().alias("negative_cash"),
+    )
+    lines = [f"State checks: {state['sessions'].sum():,} unit-sessions over {state.height} "
+             f"variants, {state['breaks'].sum()} breaks.", ""]  # fmt: skip
+    cols = (("sizing", "Sizing", "str"), ("paths", "Paths", "str"),
+            ("over", "Retained above its units", "str"),
+            ("unreconciled", "P&L unreconciled", "str"), ("ruined", "Ruined", "str"),
+            ("negative_cash", "Cash ever negative", "str"))  # fmt: skip
+    return [*lines, *table(g.sort("sizing"), cols)]
+
+
 ACCOUNT_SECTIONS: list[Callable[[], list[str]]] = [
     lambda: _section(
         "9. Passive accounts", "P14 and P11 (§6.1), each core and cash rate.", passive_table()
@@ -369,7 +474,12 @@ ACCOUNT_SECTIONS: list[Callable[[], list[str]]] = [
         "14. Milestones: the block bootstrap (GP-24)",
         "Natural fills, "
         "next-session (A0: its one variant). A resampling of one history, not a "
-        "forecast; ineligible runs show their historical path only.",
+        "forecast; ineligible runs show their historical path only. It multiplies the run's "
+        "historical daily returns and does not recompute affordability, contract quantities, "
+        "collateral or risk budgets at each simulated capital: its milestone probabilities are "
+        "not evidence of operational scalability (GP-26). The start is each path's first peak "
+        "and ruin absorbs; 'before $25k' counts a fall before the path first reaches $25,000 (a "
+        "path that never does counts its whole horizon).",
         boot_table(),
     ),
     lambda: _section(
@@ -378,8 +488,10 @@ ACCOUNT_SECTIONS: list[Callable[[], list[str]]] = [
         ladder_table(),
     ),
     lambda: _section(
-        "16. A1 against A1h (the hourly window)",
-        "One contract, $7,000, T-bill; A1 on the daily close, A1h on the first passing hourly bar.",
+        "16. Daily against hourly (the hourly window)",
+        "One contract, $7,000, T-bill; A1w and A4w are A1 and A4 on the daily close over the "
+        "hourly window only, A1h and A4h on the first passing hourly bar. A1 and A4 themselves "
+        "run the full window (GP-26).",
         a1_table(_read("local/runs.parquet")),
     ),
     lambda: _section(
@@ -393,5 +505,39 @@ ACCOUNT_SECTIONS: list[Callable[[], list[str]]] = [
         "protected short: closing the stock and selling the long, against "
         "exercising the long.",
         resolution_table(),
+    ),
+    lambda: _section(
+        "19. Profitability and consistency (GP-26)",
+        "$7,000, T-bill, natural fills, next-session, risk-budgeted and reinvesting. Positions "
+        "are completed cycles that held a unit; a win rate is never read without its count. "
+        "Average winner and loser are in account dollars.",
+        profit_table(_read("local/runs.parquet")),
+    ),
+    lambda: _section(
+        "20. Trading against interest, and against passive alternatives (GP-26)",
+        "As §19. 'Trading P&L' is the account's P&L less the interest its cash earned: what the "
+        "options made. Each 'vs' is the strategy's CAGR less the comparison's over the run's own "
+        "dates: cash at the T-bill, the point-in-time exposure-matched path, the capital held in "
+        "the name, and in SPY (total return).",
+        excess_table(_read("local/runs.parquet")),
+    ),
+    lambda: _section(
+        "21. Across names, by strategy (GP-26)",
+        "As §19, counted across each strategy's names: how many made money trading (apart from "
+        "interest), beat cash and beat the exposure-matched benchmark, and the medians. A "
+        "profit factor with no losing position is undefined and left out of its median.",
+        by_strategy(_read("local/runs.parquet")),
+    ),
+    lambda: _section(
+        "22. Fixed units against reinvesting (GP-26)",
+        "CAGR by sizing, $7,000, T-bill, natural fills, next-session.",
+        fixed_table(_read("local/runs.parquet")),
+    ),
+    lambda: _section(
+        "23. B1r's audit (GP-26 §4)",
+        "Every B1r variant with its state checked at each close, and its account at every "
+        "allocation and sizing checked: retained units, the P&L reconciliation, "
+        "ruin and negative cash (`b1r_audit.csv`; the worst cycles in `local/b1r_paths.csv`).",
+        audit_table(),
     ),
 ]

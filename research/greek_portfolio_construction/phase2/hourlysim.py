@@ -409,17 +409,18 @@ def reconcile_summary(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def call_gaps(name: str) -> list[tuple[str, date, date, float]]:
-    """Every week A1 or A1h, in any variant, found no call asked at or above its floor."""
+    """Every week A1w or A1h (the hourly window's daily and hourly wheels), in any variant, found
+    no call asked at or above its floor."""
     from research.greek_portfolio_construction.phase2 import inputs, panel, run, sources
     from research.greek_portfolio_construction.phase2.engine import Book
 
     cfg = sources.config()
     book = Book(name, panel.load(name, rebuild=True), inputs.load(name), run.window(cfg, name))
-    hb = run.book_for("A1", name, book, cfg)
+    hb = run.book_for("A1w", name, book, cfg)
     if hb is None:
         return []
     out: set[tuple[str, date, date, float]] = set()
-    for sid in ("A1", "A1h"):
+    for sid in ("A1w", "A1h"):
         for level, timing in run.variants(sid):
             sim = run.registry()[sid](hb, level, timing)
             sim.run()

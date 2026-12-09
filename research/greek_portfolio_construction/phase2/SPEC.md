@@ -224,6 +224,8 @@ same core and the same allocation, held as an unhedged cash reserve. Reported:
 Every rule that daily data adapts keeps an hourly version under the same ID with an `h` suffix
 (A1h, A4h, A5h, C1h, C2h): the original bar-by-bar rule.
 
+- *Since GP-26,* A1 and A4 run the full window on the daily close, and the hourly comparison is
+  A1w and A4w (the same rules over Group A's hourly window only) against A1h and A4h.
 - Historical hourly option quotes exist only where they were cached: NVDA's 2026 window (the
   wheel) and NVDA, QQQ and TSLA (the PMCC).
 - So A1h and A4h are the archived engine's runs, `results/NVDA/wheel.json` and the PMCC's
@@ -485,13 +487,15 @@ validation. There are no pass/fail thresholds. The research owner chooses what t
 | `SPEC.md` | This protocol | Drafted 2026-12-08 |
 | `DATA_PLAN.md` | Cache coverage, gaps and the acquisition plan | Rerun after stage 0, 2026-12-08 |
 | `DATA_QUALITY.md` | What the pull returned, and the quote-quality checks | Stage 0, Phase 1's corrections, the hourly window and step 1, 2026-12-08 |
-| `FINDINGS.md`, `STRATEGY_COMPARISON.md`, `GREEK_ATTRIBUTION.md` | The results | Written 2026-12-08 from `just gpc2 run`, after every GP-25 correction |
+| `FINDINGS.md`, `STRATEGY_COMPARISON.md`, `GREEK_ATTRIBUTION.md` | The results | Rewritten 2026-12-09 from `just gpc2 run` after GP-26's pulls and corrections: Phase 2's final report |
 | `results/` | Generated tables and equity curves; never hand-edited | Coverage, plan and the runs (GP-25 lists the files) |
 
 - `just gpc2 coverage` measures what the caches cover, into `results/coverage_*.csv`.
 - `just gpc2 plan` gives the acquisition estimate, into `results/acquisition_plan.csv`.
 - `just gpc2 run [--only NAMES] [--workers N]` runs every strategy, account, benchmark and
   bootstrap from the caches, into `results/`.
+- `just gpc2 audit` runs B1r's audit (GP-26 §4), into `results/b1r_audit.csv`, then rewrites
+  `results/summary.md` so its §23 reads it; run it after `just gpc2 run`.
 - None of these contacts LSEG.
 - `just gpc2-pull --stage S [--plan-only]` is the only Phase 2 command that contacts LSEG, for the
   approved pulls only, into the gitignored `data_cache/gpc2/` (and `data_cache/gpc/` for stage 0),
@@ -500,7 +504,11 @@ validation. There are no pass/fail thresholds. The research owner chooses what t
   - `hourly`: Group A's hourly window, W7 and L180 (GP-23 §3);
   - `basis`: stage T, the cost-basis calls A1's W-C3 needs in that window, in rounds until the
     runs find no new gap (GP-23 §3; GP-25);
-  - `step1`: M30P, M30C, Q90 and H90 (GP-23 §4).
+  - `step1`: M30P, M30C, Q90 and H90 (GP-23 §4);
+  - `step2`: L180 and LEAP, and `step3`: W7 (GP-26), each refused if its estimate leaves the
+    approved range;
+  - `topup [--scope N]`: the rounds of contracts the runs found missing, scopes 1 to 3 by
+    default; scope 4 awaits the PO (GP-26).
 
 ## Decisions
 
@@ -825,8 +833,8 @@ over- or understates friction on a given day is measured in `DATA_QUALITY.md`, n
   - Every daily strategy's "Δ≈x" goes through the test (A1's, A2's, A3's, A4's, B2's, C1's, C2's
     and D1's). A1h's and A4h's hourly searches don't: their bars' quotes, not the daily chain,
     choose the contract.
-  - The gaps are filled only by a new pull, which isn't authorised (Steps 2 and 3 aren't, and a
-    top-up of step 1's bands would be a new request to the PO).
+  - The gaps are filled only by a new pull, which wasn't authorised then; GP-26's top-up
+    asked them.
 - **Credit structures entered at a debit, and debits at zero or less, are skipped** at that level
   (GP-23 §2); the natural level is tried next, and a natural fill is flagged.
 - **Exits** (§5.3, GP-23 §2):
@@ -856,7 +864,8 @@ over- or understates friction on a given day is measured in `DATA_QUALITY.md`, n
     next-session one is; an exit left holding nothing (its legs expired or settled) is dropped,
     so the cycle ends.
 - **A1, A1h, A4 and A4h** run over Group A's hourly window only (from its first hourly session,
-  2025-12-08), at every level, allocation and sizing.
+  2025-12-08), at every level, allocation and sizing. (GP-26: since step 3, A1 and A4 run the
+  full window, and A1w and A4w keep this comparison.)
   - A1 is the daily form (W-T1 on the day's quote; decisions only at week-opens). A1h searches
     the week-open session's hourly bars, solving each bar's Δ from its mid and the underlying's
     bar, and fills at the first passing bar's quote.
@@ -915,3 +924,119 @@ over- or understates friction on a given day is measured in `DATA_QUALITY.md`, n
   (every sized run), `curves.parquet` (month-end equity), `cycles.parquet`, `events.parquet`,
   `gaps.csv`, `capital_ladder.csv`, `hedge_renewals.csv`, `k1_*.csv`, `k1-sofi_*.csv`,
   `assignment_resolution.csv` and `hourly_reconciliation.parquet`.
+
+### GP-26 · Completing Phase 2: the top-ups, Steps 2 and 3, B1r's audit and the compounding review · PO (2026-12-09); implementation ENG
+
+- **Seen:** every result of GP-25's runs, `FINDINGS.md`, `STRATEGY_COMPARISON.md` and
+  `GREEK_ATTRIBUTION.md` as of 2026-12-08, then the PO's "GPC-01 Phase 2 — Completion and
+  Targeted Review" (2026-12-09). The review restates the objective: consistent profitability,
+  frequent wins, capital-efficient compounding and scalability; risk structuring is a means to
+  them, not a substitute. It closes Phase 2: no new research cycle, no parameter optimisation, no
+  new directional model, no live trading, and no automatic rejection threshold.
+- **1. Missing-data top-ups (PO: approved).** The contracts the existing rules needed and the
+  caches lacked are asked, and nothing else; no narrower spread or alternative contract stands in
+  for a missing one.
+  - *What wants a contract.* Every daily run records each gap as a `want` (`sim.py`): the
+    decision, the expiry and right, and the candidate strikes. A pick past the band's edge wants
+    the strikes on the fine step from the edge to three steps past where "Δ≈x" would lie (BSM at
+    the pick's own IV, `engine.target_strike`), and a spread's short one width further, so its
+    wing is asked with it. A missing wing wants the strikes to it. A1's and A2's W-C3 wants the
+    calls from the cost basis's floor (rounded down to the fine step) to four steps past it, and
+    a call picked at the new band's edge wants more in the next round. B1r's second short wants
+    its kept strike.
+  - *Rounds* (`topup.py`; `just gpc2-pull --stage topup`). The panels are rebuilt, every daily
+    strategy runs in every variant from the caches, the wants are pooled, and each wanted
+    contract that no cache holds from its first need, and no pull has missed, is asked from that
+    decision to its expiry; then again, because a filled gap moves the path (a new entry, a new
+    assignment), until a round finds nothing new (at most three). This is the PO's "directly
+    resulting path-dependent top-ups". Files: `data_cache/gpc2/topup/r{n}/`, never overwritten.
+  - *Scopes, in the PO's priority* (`topup.scope`). Each wanted contract takes the
+    highest-priority scope that wants it: 1, the band gaps the review named (C1's and C2's
+    2020-02-24 entries, D1's renewals, and the rest of GP-25's 263, A4's 47 among A4w's); 2,
+    A2's cost-basis calls and B1r's kept strikes; 3, A5's and A6's longs (step 2); 4, A1's and
+    A4's over the full window (step 3), mostly A1's W-C3 calls from 2018 to 2025.
+  - *What round 1 planned:* 15,281 contracts, 4,845 wanting decisions. By scope: 883, 2,772
+    (2,735 A2's, 37 B1r's), 77 and 11,549. Scopes 1 to 3 (3,732 contracts) are what the review
+    named and were asked (`--scope 3`, the default). Scope 4 is stage T over eight more years,
+    three times the rest, so it is held for the PO's review as a material expansion; until then
+    A1's and A4's full-window runs log those decisions as data gaps, as A2's were.
+  - *What the rounds asked* (2026-12-09): r1 3,732 contracts (1,782 answered), r2 267 (95), r3
+    15 (1); 2,730 API calls, 16 minutes. Round 3's plan left 15 contracts outside scope 4, so the
+    top-up converged. The band gaps were filled but for 58 unlisted strikes; 2,008 of A2's 3,069
+    cost-basis calls are not listed (`DATA_QUALITY.md` §8).
+  - *Counts reconciled.* GP-25's run logged 263 `beyond the band` decisions (natural,
+    next-session): 216 in step 1's bands (C2 100, C1 89, D1 9, A3 8, B2 6, A2 4) and 47 of A4's
+    in the hourly window's L180 and W7 bands. A2's cost-basis gaps were 394, not the 389
+    `STRATEGY_COMPARISON.md` gave. The 204 A1 and A1h gap weeks were stage T's, at strikes no
+    expiry lists (`DATA_QUALITY.md` §5, §10).
+- **2. Step 2 (PO: approved): L180 and LEAP**, so A5 and A6 run, and A4 over the full window.
+  - *A5* is §3.2's: the long is the January monthly quoted that day at least 300 days away and
+    nearest 400 (the LEAP stage's rule in `config.yaml`), Δ≈0.80; the short is the next monthly
+    OTM call Δ≈0.30 on the monthly schedule, with E-S5. No spread gate, as A2 has none. X-L1 at
+    a monthly decision, X-L2 a roll under 180 days.
+  - *A6* is A5 without the short.
+  - They are compared with A5, buy-and-hold of the name, cash and the point-in-time
+    exposure-matched benchmark, over identical dates.
+- **3. Step 3 (PO: approved): W7**, so A1 and A4 run over the full window, 2018 to 2026.
+  - The hourly comparisons are kept apart: *A1w* and *A4w* are A1 and A4 over the hourly window
+    only (from 2025-12-08), against A1h and A4h, as GP-25 ran them. Stage T's cost-basis calls are
+    asked for the full window by the top-up.
+- **4. B1r's audit** (`audit.py`; `just gpc2 audit` → `results/b1r_audit.csv`,
+  `results/local/b1r_paths.csv`). Every B1r variant runs with its state checked at each close
+  (one front at a time; each short covered by a later-dated long at its strike; shorts never
+  above longs; shares held one session at most; a back held alone only when kept), and every
+  allocation and sizing is checked: a retained back's units against its calendar's, the account's
+  P&L against its cycles' sized flows plus interest, ruin and negative cash; and the worst cycles
+  of the $7,000 capacity- and risk-sized paths are split by source (fills, settlement, shares,
+  financing, the retention transfer), which must add back. Three bugs against §3.3 and §6.4 were
+  found and fixed; no rule was changed:
+  - *The keep was unsized.* Keeping the back when the front was bought back in the money spent
+    cash the account didn't hold. GLD's capacity-sized run bought back fronts at $770 a unit while
+    each calendar was worth $120, and borrowed the difference. Now a kept back ends its calendar's
+    cycle at the back's exit value, and a new cycle retains it at that value
+    (`Cycle.continues`). That cycle is sized as any other, never above the calendar's units, so
+    a unit the account can't fund is closed as B1 would close it.
+  - *A partial close was validated alone.* Closing the front only priced it without its back,
+    so an expiry-day quote far outside the calendar's possible values filled. Now a side's
+    partial close is checked against the side's remaining legs, as GP-25 › Exits does.
+  - *X-B2 was not followed after an early assignment.* The back was kept after the front was
+    assigned; §3.3 closes both. Now an assignment always ends the position.
+- **5. Compounding and profitability (§7.1, added).** Every run also reports: the window's first
+  and last session; positions (completed cycles that held a unit), winners and losers with the
+  win rate; the average winner and loser, the payoff ratio and the profit factor; profitable
+  weeks and months with their counts; the cash interest earned and paid; trading P&L (the
+  account's P&L less the interest its cash earned); the CAGR of the same capital in cash at the
+  T-bill over the same dates, and the strategy's CAGR less it; and less the point-in-time
+  exposure-matched benchmark's, buy-and-hold of the name's (`bench_hold_*`, dividends to cash),
+  and SPY's (total return). Two conventions, applied to every measure:
+  - *The starting capital is the first observation.* Returns, drawdowns and each year's first
+    return start from it, so a first session's loss counts.
+  - *Ruin absorbs.* From the first session equity is at or below zero, every measure reads zero:
+    a return of −100% once, then nothing, never a recovery compounded from negative equity. The
+    lowest equity and any debt at the end are reported beside.
+- **6. The bootstrap (GP-24), kept as a diagnostic.**
+  - It resamples the historical run's daily returns and does not recompute affordability,
+    contract quantities, collateral or risk budgets at each simulated capital level, so its
+    milestone probabilities are not evidence of operational scalability. A state-aware
+    compounding simulator is deferred.
+  - The starting capital is each path's first peak; a run that was ruined resamples its returns
+    up to and including the −100% day; and a path at zero stays there.
+  - Reported beside GP-24's: the probability of ruin, and for each milestone the probability
+    of a 25% and a 50% fall from a running peak before the path first reaches it (a path that
+    never does counts its whole horizon), separately from the full-horizon falls.
+- **7. What the completion found** (`FINDINGS.md`, the final report):
+  - The audit's checks all pass after the fixes: 0 state breaks over 100,656 unit-sessions, no
+    retained cycle above its units, every P&L reconciled, no ruin. The paths that lose most of
+    an account do so by the strategy's own losses, at capacity sizing.
+  - The remaining ruins are legitimate: C1 and C2 capacity-sized in February 2018 and March 2020
+    (each cycle puts the allocation at its maximum loss), and A4 SOFI capacity-sized in 2022 (the
+    whole account in long calls through a 75% fall, the last buybacks and commissions drawing
+    $4–$51 below zero).
+  - Two data limits the pulls found, both for the PO: F's contracts across its 2023–2025
+    supplemental dividends answer under no spelling asked (`DATA_QUALITY.md` §9); and T's deep
+    in-the-money LEAPs quote so wide that the lowest listed strike computes below Δ0.8 (§10).
+  - The engine's band-edge test reads the panel, not the misses, so a contract asked and not
+    listed is still logged as a gap; the rule's behaviour is the same either way.
+- **Results files, added to GP-25's.** `b1r_audit.csv` is committed. `local/b1r_paths.csv` is
+  gitignored with the other trade-level files. `just gpc2 audit` rewrites `summary.md` after
+  writing them, so its §23 reads the audit; run it after `just gpc2 run`.

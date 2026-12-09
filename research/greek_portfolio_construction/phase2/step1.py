@@ -1,10 +1,13 @@
-"""GP-23 §4: step 1 of the staged pull, M30P, M30C, Q90 and H90 (DATA_PLAN §3.5).
+"""The staged pulls (DATA_PLAN §3.5): step 1, M30P, M30C, Q90 and H90 (GP-23 §4); step 2, L180
+and LEAP; step 3, W7 (both GP-26).
 
-- **One union.** The four stages' bands (config.yaml) at each of their decisions, on the fine
+- **One union.** A step's stages' bands (config.yaml) at each of their decisions, on the fine
   strike grid. A contract more than one stage needs (a ~90-day call that is later a ~30-day call)
   is asked once, from its first need to its expiry (or the data's end).
 - **Reuse.** A contract ORD or CORP already holds over those days is read from their cache, not
-  asked (`plan.reused`).
+  asked (`plan.reused`). Steps 2 and 3 also reuse what step 1 and the hourly window hold over
+  those days (a weekly expiring on a monthly's Friday is often step 1's contract), and never ask
+  again a contract an earlier pull asked and missed (GP-23 §4).
 - **Spin-offs (DATA_QUALITY §1.3, GP-23 §6).** A T or PFE contract needed before the ex-date
   and expiring after it is asked under the adjusted root (T1, PFE1), which holds its whole life.
   A contract first needed on or after the ex-date is asked under the standard root only: the
@@ -12,7 +15,7 @@
 - **Asking.** A request window is one root's contracts of one expiry, batches of 25; a RIC that
   doesn't answer is asked again alone (`fetch_rics`), recorded as a miss with its reason, and
   never asked again: a finished year's file is skipped on a rerun.
-- **Checkpoints.** A file per year of first need, `data_cache/gpc2/step1/{year}.parquet`, with a
+- **Checkpoints.** A file per year of first need, `data_cache/gpc2/{step}/{year}.parquet`, with a
   sidecar: contracts asked and answered, misses, API calls, retries, seconds. Written once.
 
 An outage raises before the year in progress writes anything (CLAUDE.md › LSEG access).
@@ -40,10 +43,23 @@ from research.greek_portfolio_construction.phase2.hourly import Counting
 from research.greek_portfolio_construction.phase2.sources import Closes
 from research.greek_portfolio_construction.phase2.stage0 import OPTION_FIELDS, expired, root_of
 
-STEP1 = sources.DATA / "gpc2" / "step1"
-STAGES = ("M30P", "M30C", "Q90", "H90")
+GPC2 = sources.DATA / "gpc2"
+STEP1 = GPC2 / "step1"
+STEPS: dict[str, tuple[str, ...]] = {
+    "step1": ("M30P", "M30C", "Q90", "H90"),  # GP-23 §4
+    "step2": ("L180", "LEAP"),  # GP-26
+    "step3": ("W7",),  # GP-26
+}
+STAGES = STEPS["step1"]
 BATCH = 25
-APPROVED_RICS = (45_068, 50_378)  # GP-23 §4
+# The RIC requests each step was approved at (DATA_PLAN §3.5): GP-23 §4, GP-26.
+APPROVED: dict[str, tuple[int, int]] = {
+    "step1": (45_068, 50_378),
+    "step2": (5_733, 8_209),
+    "step3": (41_028, 42_234),
+}
+APPROVED_RICS = APPROVED["step1"]
+CONSISTENT = 1.1  # "materially consistent": within 10% of the approved high end
 # DATA_QUALITY §1.3: (name, ex-date, adjusted root), read from the cache's close and ratio breaks.
 SPINOFFS = {"T": (date(2022, 4, 11), "T1"), "PFE": (date(2020, 11, 17), "PFE1")}
 
@@ -77,12 +93,12 @@ def root_for(name: str, first: date, expiry: date) -> str:
     return root_of(name)
 
 
-def needs(cfg: Mapping[str, Any]) -> dict[Key, Need]:
+def needs(cfg: Mapping[str, Any], stages: Sequence[str] = STAGES) -> dict[Key, Need]:
     w = cfg["window"]
     span = sources.sessions(w["start"], w["end"] + timedelta(days=200))
     end = w["data_end"]
     out: dict[Key, Need] = {}
-    for stage in (s for s in plan.stages(cfg) if s.key in STAGES):
+    for stage in (s for s in plan.stages(cfg) if s.key in stages):
         for name in stage.names:
             c = sources.closes(name)
             start = max(w["start"], cfg.get("listed_from", {}).get(name, w["start"]), c.first)
@@ -153,6 +169,7 @@ def ric(key: Key, today: date) -> str | None:
 @final
 @dataclass(frozen=True, slots=True)
 class Estimate:
+    step: str
     contracts: int
     by_stage: dict[str, int]
     reused: int
@@ -177,7 +194,10 @@ def windows(asked: Mapping[Key, Need]) -> dict[tuple[int, str, date], list[Need]
 
 
 def estimate(
-    all_needs: Mapping[Key, Need], asked: Mapping[Key, Need], cfg: Mapping[str, Any]
+    all_needs: Mapping[Key, Need],
+    asked: Mapping[Key, Need],
+    cfg: Mapping[str, Any],
+    step: str = "step1",
 ) -> Estimate:
     miss = cfg["pull"]["miss_rate"]
     ws = windows(asked)
@@ -194,8 +214,9 @@ def estimate(
     cal = sources.calibration()
     rows = round(cs * cal.rows_per_contract_session)
     secs = cfg["pull"]["seconds_per_ric"]
-    by_stage = {s: sum(1 for n in all_needs.values() if s in n.stages) for s in STAGES}
+    by_stage = {s: sum(1 for n in all_needs.values() if s in n.stages) for s in STEPS[step]}
     return Estimate(
+        step=step,
         contracts=len(all_needs),
         by_stage=by_stage,
         reused=len(all_needs) - len(asked),
@@ -208,16 +229,114 @@ def estimate(
         megabytes=round(rows * cal.bytes_per_row / 1e6, 1),
         minutes_low=round(len(asked) * float(secs[0]) / 60, 1),
         minutes_high=round(len(asked) * float(secs[1]) / 60, 1),
-        within_approved=len(asked) <= APPROVED_RICS[1] * 1.1,
+        within_approved=len(asked) <= APPROVED[step][1] * CONSISTENT,
     )
 
 
-def plan_now(today: date) -> Estimate:
-    cfg = sources.config()
-    all_needs = needs(cfg)
+def to_ask(step: str, cfg: Mapping[str, Any]) -> tuple[dict[Key, Need], dict[Key, Need], set[Key]]:
+    """(every need, those to ask, those reused): ORD's and CORP's caches for every step; for
+    steps 2 and 3 also what step 1 and the hourly window hold, less what any pull missed."""
+    all_needs = needs(cfg, STEPS[step])
     names = sorted({k.name for k in all_needs})
-    asked, _ = split_reused(all_needs, sources.cached_index(names), cfg["window"]["data_end"])
-    return estimate(all_needs, asked, cfg)
+    end = cfg["window"]["data_end"]
+    asked, reused = split_reused(all_needs, sources.cached_index(names), end)
+    if step != "step1":
+        held, missed = gpc2_held(names)
+        more, again = split_reused(asked, held, end)
+        asked = {k: n for k, n in more.items() if k not in missed}
+        reused |= again
+    return all_needs, asked, reused
+
+
+def plan_now(today: date, step: str = "step1") -> Estimate:
+    cfg = sources.config()
+    all_needs, asked, _ = to_ask(step, cfg)
+    return estimate(all_needs, asked, cfg, step)
+
+
+# --- what Phase 2's own pulls already hold or missed ---------------------------------------------
+
+
+def gpc2_parts() -> list[Path]:
+    """Every daily file Phase 2's pulls wrote: the steps', the hourly window's (and stage T's),
+    and the top-ups'."""
+    steps = [p for s in STEPS for p in sorted((GPC2 / s).glob("*.parquet")) if p.stem.isdigit()]
+    hourly = sorted((GPC2 / "hourly").glob("**/daily/*.parquet"))
+    tops = sorted(p for p in (GPC2 / "topup").glob("r*/*.parquet") if p.stem.isdigit())
+    return steps + hourly + tops
+
+
+def gpc2_held(names: Sequence[str]) -> tuple[pl.DataFrame, set[Key]]:
+    """(the contracts Phase 2's pulls hold, in `plan.reused`'s columns, standard roots only;
+    every contract any of them asked and missed)."""
+    frames: list[pl.DataFrame] = []
+    for p in gpc2_parts():
+        f = pl.scan_parquet(p)
+        cols = f.collect_schema().names()
+        if "expiry" not in cols:
+            continue
+        root = pl.col("root") if "root" in cols else pl.lit(None, pl.String)
+        f = f.filter(pl.col("name").is_in(list(names))).select(
+            "name", root.alias("root"), "expiry", "right", "strike",
+            pl.col("bar_start").cast(pl.Date).alias("day"),
+        )  # fmt: skip
+        frames.append(f.collect())
+    missed = {k for k in gpc2_misses() if k.name in names}
+    if not frames:
+        return pl.DataFrame(), missed
+    rows = pl.concat(frames, how="vertical_relaxed")
+    standard = pl.col("root") == pl.col("name").map_elements(root_of, pl.String)
+    rows = rows.filter(pl.col("root").is_null() | standard)
+    held = rows.group_by("name", "expiry", "right", "strike").agg(
+        pl.col("day").min().alias("first_day"), pl.col("day").max().alias("last_day")
+    )
+    return held, missed
+
+
+def gpc2_asked_from(names: Sequence[str]) -> dict[Key, date]:
+    """Each contract a Phase 2 pull answered → the earliest day it was asked from (its
+    `first_need`): LSEG has given what it holds from then, so asking it again from then or later
+    would return nothing new (GP-26)."""
+    out: dict[Key, date] = {}
+    for p in gpc2_parts():
+        f = pl.scan_parquet(p)
+        cols = f.collect_schema().names()
+        if "first_need" not in cols or "root" not in cols:
+            continue
+        g = (
+            f.filter(pl.col("name").is_in(list(names)))
+            .group_by("name", "root", "expiry", "right", "strike")
+            .agg(pl.col("first_need").min())
+            .collect()
+        )
+        for name, root, expiry, right, strike, first in g.iter_rows():
+            key = Key(name, root, expiry, right, float(strike))
+            out[key] = min(first, out.get(key, first))
+    return out
+
+
+def gpc2_misses() -> set[Key]:
+    """Every contract a Phase 2 pull asked and that didn't answer: never asked again."""
+    from research.greek_portfolio_construction.phase2.hourly import contract_of
+
+    out: set[Key] = set()
+    for p in gpc2_parts():
+        side = p.with_suffix(".json")
+        if not side.exists():
+            continue
+        for r in json.loads(side.read_text(encoding="utf-8")).get("misses", {}):
+            c = contract_of(r)
+            if c is not None:
+                out.add(Key(name_of(c.name), c.name, c.expiry, c.right, c.strike))
+    return out
+
+
+def name_of(root: str) -> str:
+    """The underlying a root keys: T1 → T, PFE1 → PFE, XSP's spellings → XSP."""
+    for name, (_, adjusted) in SPINOFFS.items():
+        if root == adjusted:
+            return name
+    return "XSP" if root.startswith("XSP") else root
 
 
 # --- the pull ----------------------------------------------------------------------------------
@@ -267,8 +386,9 @@ def pull_year(
     year: int,
     ws: Mapping[tuple[int, str, date], list[Need]],
     today: date,
+    folder: Path = STEP1,
 ) -> dict[str, Any] | None:
-    path = STEP1 / f"{year}.parquet"
+    path = folder / f"{year}.parquet"
     if path.exists():
         return None
     began, calls, retries = time.monotonic(), provider.calls, provider.retries
@@ -306,12 +426,19 @@ def pull_year(
     return side
 
 
-def pull(provider: HistoryProvider, today: date) -> dict[str, Any]:
+def pull(provider: HistoryProvider, today: date, step: str = "step1") -> dict[str, Any]:
     cfg = sources.config()
-    all_needs = needs(cfg)
-    names = sorted({k.name for k in all_needs})
-    asked, reused = split_reused(all_needs, sources.cached_index(names), cfg["window"]["data_end"])
-    _write_reused(all_needs, reused)
+    all_needs, asked, reused = to_ask(step, cfg)
+    folder = GPC2 / step
+    _write_reused(all_needs, reused, folder)
+    return pull_asked(provider, asked, today, folder)
+
+
+def pull_asked(
+    provider: HistoryProvider, asked: Mapping[Key, Need], today: date, folder: Path
+) -> dict[str, Any]:
+    """Ask `asked` into `folder`, a file per year of first need, oldest first; a year already
+    written is skipped, so a rerun resumes."""
     counting = Counting(provider)
     began = time.monotonic()
     by_year: dict[int, dict[tuple[int, str, date], list[Need]]] = {}
@@ -319,7 +446,7 @@ def pull(provider: HistoryProvider, today: date) -> dict[str, Any]:
         by_year.setdefault(key[0], {})[key] = ns
     years: list[dict[str, Any]] = []
     for year in sorted(by_year):
-        side = pull_year(counting, year, by_year[year], today)
+        side = pull_year(counting, year, by_year[year], today, folder)
         if side is not None:
             years.append(side)
             print(
@@ -334,15 +461,15 @@ def pull(provider: HistoryProvider, today: date) -> dict[str, Any]:
         "rics_in_calls": counting.rics,
         "retries": counting.retries,
         "years": [{k: v for k, v in y.items() if k != "misses"} for y in years],
-        "bytes": sum(p.stat().st_size for p in STEP1.glob("*.parquet")),
+        "bytes": sum(p.stat().st_size for p in folder.glob("*.parquet")),
     }
-    _write_json(STEP1 / f"tally_{datetime.now(UTC):%Y%m%dT%H%M%S}.json", tally)
+    _write_json(folder / f"tally_{datetime.now(UTC):%Y%m%dT%H%M%S}.json", tally)
     return tally
 
 
-def _write_reused(all_needs: Mapping[Key, Need], reused: set[Key]) -> None:
-    """The contracts read from ORD's or CORP's cache: the run's loader joins them in."""
-    path = STEP1 / "reused.parquet"
+def _write_reused(all_needs: Mapping[Key, Need], reused: set[Key], folder: Path = STEP1) -> None:
+    """The contracts read from another cache instead of asked: a record of the reuse."""
+    path = folder / "reused.parquet"
     if path.exists():
         return
     rows = [

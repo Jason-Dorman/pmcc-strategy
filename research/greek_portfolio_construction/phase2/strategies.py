@@ -9,10 +9,11 @@
 Every threshold is the SPEC's, fixed before any result (GP-10, GP-20, GP-23).
 """
 
+import math
 from collections.abc import Callable, Sequence
 from datetime import date
 
-from research.greek_portfolio_construction.phase2 import plan
+from research.greek_portfolio_construction.phase2 import plan, sources
 from research.greek_portfolio_construction.phase2.engine import (
     COMMISSION,
     MULT,
@@ -30,8 +31,9 @@ from research.greek_portfolio_construction.phase2.engine import (
     payoff_range,
     rounded_width,
     strike_step,
+    target_strike,
 )
-from research.greek_portfolio_construction.phase2.sim import CASH_SETTLED, Sim
+from research.greek_portfolio_construction.phase2.sim import CASH_SETTLED, Sim, Want
 
 PUT_DELTA = 0.30  # A2, A3 (GP-10)
 CALL_DELTA = 0.30
@@ -45,6 +47,7 @@ KEEP_BUFFER_DAYS = 21  # B1r (GP-20)
 IMPLAUSIBLE = 0.90  # GP-23 §2: a credit ≥ 90% of the width is flagged
 CHEAP_DEBIT = 0.10  # GP-23 §2: a debit ≤ 10% of a debit structure's payoff is flagged
 SPREAD_GATE = 0.10  # W-T1 (the archived wheel's WD-14)
+TOPUP_STEPS_PAST = 3  # GP-26: the top-up asks this many fine steps past a gap's target
 
 
 def monthly_days(sim: Sim) -> set[date]:
@@ -63,18 +66,48 @@ def pick_delta(
     target: float,
     what: str,
     keep: Callable[[C], bool] = lambda _: True,
+    extra: float = 0.0,
 ) -> C | None:
     """§3.1's "Δ≈target", or None with the gap logged: no selectable contract (`data gap`), or
     one at the edge of what was asked, past which the rule's contract may lie (`beyond the band`;
-    GP-23 §6: a contract never asked is not read as unlisted)."""
+    GP-23 §6: a contract never asked is not read as unlisted). A gap past the edge is wanted by
+    the top-up (GP-26), `extra` dollars further out (a spread's wing beyond its short)."""
     c = by_delta(sim.book, day, expiry, right, target, keep)
     if c is None:
         sim.event(day, "data gap", f"no selectable {what} for {expiry}")
         return None
     if past_edge(sim.book, day, c, target, keep):
         sim.event(day, "beyond the band", f"{what} Δ≈{target:g} may lie past {label(c)}")
+        want_past(sim, day, c, target, what, extra)
         return None
     return c
+
+
+def fine_step(name: str, day: date, expiry: date) -> float:
+    """The fine strike step config.yaml gives a contract `expiry` away from `day`."""
+    cfg = sources.config()
+    return float(cfg["steps"][plan.step_class((expiry - day).days, cfg)][name][0])
+
+
+def grid(start: float, end: float, step: float) -> tuple[float, ...]:
+    """The multiples of `step` strictly past `start` up to `end` (either direction), positive."""
+    lo, hi = sorted((start, end))
+    first, last = math.floor(lo / step + 1e-9), math.ceil(hi / step - 1e-9)
+    ks = (round(k * step, 4) for k in range(first, last + 1))
+    return tuple(k for k in ks if k > 0 and k != start and lo - 1e-9 <= k <= hi + 1e-9)
+
+
+def want_past(sim: Sim, day: date, c: C, target: float, what: str, extra: float = 0.0) -> None:
+    """GP-26: the strikes from past `c` to a few fine steps beyond where "Δ≈target" would lie."""
+    step = fine_step(sim.book.name, day, c.expiry)
+    est = target_strike(sim.book, day, c, target, step)
+    out = -1 if est < c.strike else 1
+    end = est + out * (TOPUP_STEPS_PAST * step + extra)
+    sim.wants.append(Want(day, c.root, c.expiry, c.right, grid(c.strike, end, step), what))
+
+
+def want_strikes(sim: Sim, day: date, c: C, strikes: Sequence[float], why: str) -> None:
+    sim.wants.append(Want(day, c.root, c.expiry, c.right, tuple(strikes), why))
 
 
 def next_after(days: Sequence[date], day: date) -> date | None:
@@ -204,6 +237,7 @@ class Wheel(Sim):
         c = by_delta(self.book, day, expiry, "C", CALL_DELTA, lambda c: c.strike >= floor)
         if c is not None and past_edge(self.book, day, c, CALL_DELTA, lambda c: c.strike >= floor):
             self.event(day, "beyond the band", f"call Δ≈{CALL_DELTA:g} may lie past {label(c)}")
+            want_past(self, day, c, CALL_DELTA, "call")
             return
         if c is not None:
             self.sell(day, c, "call")
@@ -213,6 +247,10 @@ class Wheel(Sim):
         kind = "no call (W-C3)" if reached else "data gap"
         if not reached:
             self.call_gaps.append((day, expiry, floor))
+            step = fine_step(self.book.name, day, expiry)
+            lo = math.floor(floor / step) * step
+            ks = [round(lo + i * step, 4) for i in range(TOPUP_STEPS_PAST + 2)]
+            want_strikes(self, day, C(self.book.x.name, expiry, "C", lo), ks, "cost basis")
         self.event(day, kind, f"basis {self.basis:.2f}; band top {max(asked) if asked else None}")
 
     def on_fill(
@@ -285,6 +323,12 @@ class WeeklyWheel(Wheel):
             self.end(day)
 
 
+class WeeklyWheelWindow(WeeklyWheel):
+    """A1w: A1 over the hourly window only, the daily side of A1h's comparison (§3.6; GP-26)."""
+
+    sid = "A1w"
+
+
 def week_opens(sessions: Sequence[date]) -> set[date]:
     """Each ISO week's first session."""
     seen: set[tuple[int, int]] = set()
@@ -332,12 +376,21 @@ class BaselinePMCC(Sim):
     short entry. A cycle is a long leg, from its entry to its exit."""
 
     sid = "A4"
+    roll_days = A4_ROLL_DAYS  # X-L2
+    long_spread: float | None = A4_LONG_SPREAD  # E-T1's long gate; None: no gate (A5)
+    short_spread: float | None = SPREAD_GATE  # G-1; None: no gate (A5)
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)  # pyright: ignore[reportArgumentType]
-        self.decisions = week_opens(self.book.sessions)
+        self.decisions = self.schedule()
         self.credit = 0.0
         self.em: float | None = None
+
+    def schedule(self) -> set[date]:
+        return week_opens(self.book.sessions)
+
+    def short_expiry(self, day: date) -> date:
+        return week_final(day, self.book.calendar)
 
     def long_leg(self) -> Leg | None:
         return next((leg for leg in self.legs if leg.qty > 0), None)
@@ -382,7 +435,7 @@ class BaselinePMCC(Sim):
         c = pick_delta(self, day, expiry, "C", A4_LONG_DELTA, "long")
         if c is None:
             return
-        if not spread_ok(self.book.q(c, day), A4_LONG_SPREAD):
+        if self.long_spread is not None and not spread_ok(self.book.q(c, day), self.long_spread):
             self.event(day, "skipped (E-T1)", f"long {label(c)} spread over 3% of its mid")
             return
         self.act(day, "open", [(c, 1)], {"phase": "long"})
@@ -392,7 +445,7 @@ class BaselinePMCC(Sim):
         why = None
         if q is not None and q.delta is not None and q.delta < A4_RESET_DELTA:
             why = "X-L1"
-        elif (long.c.expiry - day).days < A4_ROLL_DAYS:
+        elif (long.c.expiry - day).days < self.roll_days:
             why = "X-L2"
         if why is None:
             return False
@@ -425,13 +478,13 @@ class BaselinePMCC(Sim):
         return self.book.spot(day) >= short.c.strike - A4_FRIDAY_EM * self.em
 
     def enter_short(self, day: date, long: Leg) -> None:
-        expiry = week_final(day, self.book.calendar)
+        expiry = self.short_expiry(day)
         s = self.book.spot(day)
         c = pick_delta(self, day, expiry, "C", CALL_DELTA, "short", lambda c: c.strike > s)
         if c is None:
             return
         q = self.book.q(c, day)
-        if not spread_ok(q):
+        if self.short_spread is not None and not spread_ok(q, self.short_spread):
             self.event(day, "skipped (G-1)", f"short {label(c)} spread over 10% of its mid")
             return
         assert q is not None
@@ -471,6 +524,60 @@ class BaselinePMCC(Sim):
         if kind == "close" and self.long_leg() is None:
             self.committed = 0.0
             self.end(day)
+
+
+class BaselinePMCCWindow(BaselinePMCC):
+    """A4w: A4 over the hourly window only, the daily side of A4h's comparison (§3.6; GP-26)."""
+
+    sid = "A4w"
+
+
+A5_LEAP_DAYS, A5_LEAP_MIN_DAYS = 400, 300  # SPEC §3.1's LEAP
+A5_ROLL_DAYS = 180  # A5's X-L2
+
+
+class MonthlyPMCC(BaselinePMCC):
+    """A5: the 30-day PMCC (§3.2). The long is the LEAP call Δ≈0.80 (the January monthly nearest
+    400 days and at least 300 away, among those quoted that day); the short is the next monthly
+    OTM call Δ≈0.30, sold on the monthly schedule, with E-S5. Exits: X-S1, X-S2, X-S3 at the
+    session before the short's expiry, X-S4 and X-S5 (expiry and the missed assignment, as A4's),
+    X-L1 at a monthly decision, and X-L2 as a roll under 180 days left. No spread gates (A5 is
+    not given E-T1 or G-1, as A2 isn't given W-T1)."""
+
+    sid = "A5"
+    roll_days = A5_ROLL_DAYS
+    long_spread = None
+    short_spread = None
+
+    def schedule(self) -> set[date]:
+        return monthly_days(self)
+
+    def short_expiry(self, day: date) -> date:
+        return self.book.monthly(day, 1)
+
+    def long_expiry(self, day: date) -> date | None:
+        """The LEAP, point in time: among the January monthlies quoted that day at least 300 days
+        away, the nearest 400 days (a tie takes the later)."""
+        quoted = {e for (e, right) in self.book.chain.get(day, {}) if right == "C"}
+        leaps = [
+            e for e in quoted
+            if e.month == 1
+            and e == plan.monthly_expiry(e.year, 1, self.book.calendar)
+            and (e - day).days >= A5_LEAP_MIN_DAYS
+        ]  # fmt: skip
+        if not leaps:
+            return None
+        return min(leaps, key=lambda e: (abs((e - day).days - A5_LEAP_DAYS), -e.toordinal()))
+
+
+class LongCall(MonthlyPMCC):
+    """A6: A5's long leg alone. Buy the LEAP Δ≈0.80; reset at Δ < 0.50 and roll under 180 days
+    left, at a monthly decision."""
+
+    sid = "A6"
+
+    def enter_short(self, day: date, long: Leg) -> None:
+        return
 
 
 class PutWrite(Sim):
@@ -619,9 +726,20 @@ class Diagonal(Calendar):
 class Recycled(Calendar):
     """B1r (GP-20): at X-B1 close the front only, and keep the back call when it expires at least
     21 days after the next front expiry; at the next monthly decision sell the next monthly call
-    at the back's strike. No quote, or §5.4's test, closes the back and opens a new B1."""
+    at the back's strike. No quote, or §5.4's test, closes the back and opens a new B1.
+
+    **Keeping is a sized commitment (GP-26).** Closing the front costs cash, and the back is then
+    held alone until it is recycled: capital the calendar's sizing never authorised. So when the
+    front-only close fills, the calendar's cycle ends with the back valued at what selling it
+    would bring at the run's level (net of commission), and a new cycle retains it at that same
+    value: a wash for each unit kept, a sale for each unit not. The account sizes the new cycle
+    from that moment's free cash and the kept back's stress (§6.4), never above the units held
+    (`Cycle.continues`), so a unit it can't fund is closed as B1 closes, and no unit is kept on
+    borrowed cash (§6.1). The back must be quoted to be kept; unquoted, both legs close.
+    A front that ends by assignment, early or at expiry, is X-B2's: both legs close."""
 
     sid = "B1r"
+    kept = False  # the front was closed at X-B1 to keep the back (GP-20)
 
     def valid(self, credit: float, meta: dict[str, object]) -> tuple[bool, str | None]:
         """The recycle sells one call against the back already held: a credit, not a debit."""
@@ -632,7 +750,9 @@ class Recycled(Calendar):
     def manage(self, day: date) -> None:
         f = self.front()
         if f is None:
-            if day in self.decisions:
+            if not self.kept:  # the front was assigned: X-B2 closes what remains
+                self.close_all(day, {"why": "X-B2"})
+            elif day in self.decisions:
                 self.resell(day)
             return
         why = self.exit_due(day)
@@ -640,10 +760,58 @@ class Recycled(Calendar):
             return
         back = next(leg for leg in self.legs if leg.qty > 0)
         next_front = self.book.monthly(f.c.expiry, 1)
-        if why == "X-B1" and (back.c.expiry - next_front).days >= KEEP_BUFFER_DAYS:
+        buffer = (back.c.expiry - next_front).days >= KEEP_BUFFER_DAYS
+        if why == "X-B1" and buffer and self.retain_price(day, back) is not None:
             self.act(day, "close", [(f.c, 1)], {"why": "front only"})
         else:
             self.close_all(day, {"why": why})
+
+    def retain_price(self, day: date, back: Leg, level: Level | None = None) -> float | None:
+        """What selling the back would bring a unit at `level` (the run's, or the level its
+        side's exit filled at), net of commission."""
+        q = self.book.q(back.c, day)
+        px = fill(q, -1, level or self.level) if q is not None else None
+        return None if px is None or px <= 0 else px * MULT - COMMISSION
+
+    def on_fill(
+        self,
+        day: date,
+        kind: str,
+        legs: list[tuple[C, int]],
+        meta: dict[str, object],
+        decided: date,
+    ) -> None:
+        super().on_fill(day, kind, legs, meta, decided)
+        if kind == "open" and not meta.get("recycle"):
+            self.kept = False  # a new calendar
+        if kind == "close" and meta.get("why") == "front only" and self.legs:
+            self.retain(day)
+        elif kind == "open" and meta.get("recycle"):
+            credit = -sum(qty * MULT * leg.price for leg in self.legs for c, qty in legs
+                          if leg.c == c)  # fmt: skip
+            self.committed = max(self.committed - credit, 0.0)
+
+    def retain(self, day: date) -> None:
+        """End the calendar's cycle at the back's exit value and retain the back in a new one,
+        sized by the account (GP-26)."""
+        back = self.legs[0]
+        value = self.retain_price(day, back, self.exit_level)
+        if value is None:  # unquoted on the fill day: both legs close, as B1
+            self.close_all(day, {"why": "retain unquoted"})
+            return
+        prior = self.cidx
+        self.pay(value)
+        self.end(day)
+        self.cidx = len(self.ledger.cycles)
+        self.pay(-value)
+        self.committed = value
+        self.begin(day, day, value, {})
+        assert self.cycle is not None
+        self.cycle.continues = prior
+        self.kept = True
+
+    def on_assigned(self, day: date, leg: Leg) -> None:
+        self.kept = False
 
     def resell(self, day: date) -> None:
         back = self.legs[0]
@@ -656,7 +824,10 @@ class Recycled(Calendar):
             kind = (
                 "data gap" if c.strike not in self.book.asked(c.expiry, "C") else "recycle failed"
             )
+            if kind == "data gap":
+                want_strikes(self, day, c, [c.strike], "recycled front")
             self.event(day, kind, f"front {c} unquoted or §5.4; back closed, new B1")
+            self.kept = False
             self.close_all(day, {"why": "recycle failed"})
             self.pending_new = True
             return
@@ -728,6 +899,7 @@ class PutSpread(Validated):
             SPREAD_DELTA,
             f"{right} short",
             lambda c: (c.strike < s) if lower else (c.strike > s),
+            WIDTH_SHARE * s,
         )
         if short is None:
             return None
@@ -738,6 +910,10 @@ class PutSpread(Validated):
         target = round(short.strike - width if lower else short.strike + width, 4)
         if not self.book.covered(day, expiry, right, target, lower):
             self.event(day, "beyond the band", f"{right} wing {target:g} past what was asked")
+            step = fine_step(self.book.name, day, expiry)
+            out = -1 if lower else 1
+            ks = grid(short.strike, target + out * TOPUP_STEPS_PAST * step, step)
+            want_strikes(self, day, short, ks, f"{right} wing")
             return None
         rule = C(short.root, expiry, right, target)
         if rule in self.book.quotes and rule not in listed:
@@ -924,8 +1100,12 @@ class BuyHold(Sim):
 STRATEGIES: dict[str, type[Sim]] = {
     "A0": BuyHold,
     "A1": WeeklyWheel,
+    "A1w": WeeklyWheelWindow,
     "A2": Wheel,
     "A4": BaselinePMCC,
+    "A4w": BaselinePMCCWindow,
+    "A5": MonthlyPMCC,
+    "A6": LongCall,
     "A3": PutWrite,
     "B1": Calendar,
     "B1r": Recycled,

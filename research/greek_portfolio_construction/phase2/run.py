@@ -39,11 +39,15 @@ def suites(cfg: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
     return {
         "A0": every,
         "A1": tuple(g["A"]),
+        "A1w": tuple(g["A"]),
         "A1h": tuple(g["A"]),
         "A4": tuple(g["A"]),
+        "A4w": tuple(g["A"]),
         "A4h": tuple(g["A"]),
         "A2": tuple(g["A"]),
         "A3": tuple(g["A"]),
+        "A5": tuple(g["A"]),
+        "A6": tuple(g["A"]),
         "B1": tuple(g["B"]),
         "B1r": tuple(g["B"]),
         "B2": tuple(g["B"]),
@@ -66,9 +70,9 @@ ACCOUNT_TOTAL = 14_000.0  # §6.1
 def quick(days: Sequence[date], equity: Sequence[float], start: float) -> dict[str, float | None]:
     """CAGR, maximum drawdown and final value: the account and benchmark columns."""
     years = max((days[-1] - days[0]).days / 365.25, 1e-9)
-    final = equity[-1]
-    mdd = metrics.drawdown(equity)[0]
-    cagr = (final / start) ** (1 / years) - 1 if final > 0 else -1.0
+    final = metrics.absorb(equity)[0][-1]
+    mdd = metrics.drawdown(equity, start)[0]
+    cagr = metrics.cagr_of(final, start, years)
     return {
         "cagr": cagr,
         "max_drawdown": mdd,
@@ -99,14 +103,36 @@ def benchmark_columns(
     pit = benchmarks.point_in_time(path.days, x, dd, ledger.owner, rates, capital)
     spy = benchmarks.in_spy(path.days, x, dd, ledger.owner, rates, capital)
     full = benchmarks.full_period(path.days, x, dd, rates, capital)
+    held = benchmarks.hold(path.days, x, rates, capital)
     out: dict[str, Any] = {
         "avg_dollar_delta_per_equity": float(
             sum(a / e for a, e in zip(dd, path.equity, strict=True) if e > 0) / len(dd)
         )
     }
-    for tag, series in (("pit", pit), ("pit_spy", spy), ("full", full)):
+    for tag, series in (("pit", pit), ("pit_spy", spy), ("full", full), ("hold", held)):
         for k, v in quick(path.days, series, capital).items():
             out[f"bench_{tag}_{k}"] = v
+    return out
+
+
+def versus(
+    m: Mapping[str, Any], extra: Mapping[str, Any], spy: Sequence[float], capital: float
+) -> dict[str, Any]:
+    """The strategy's CAGR less each comparison's, all on the run's own dates (GP-26): cash at
+    the T-bill, the point-in-time exposure-matched path, buy-and-hold of the underlying, and SPY
+    (total return) held throughout."""
+    if "bench_pit_cagr" not in extra:
+        return {}
+    lo, hi = date.fromisoformat(str(m["window_start"])), date.fromisoformat(str(m["window_end"]))
+    years = max((hi - lo).days / 365.25, 1e-9)
+    bench = {
+        "pit": extra["bench_pit_cagr"],
+        "hold": extra["bench_hold_cagr"],
+        "spy": metrics.cagr_of(spy[-1] * capital / spy[0], capital, years),
+    }
+    out: dict[str, Any] = {"bench_spy_cagr": bench["spy"]}
+    for tag, v in bench.items():
+        out[f"cagr_vs_{tag}"] = float(m["cagr"]) - float(v)  # pyright: ignore[reportArgumentType]
     return out
 
 
@@ -171,17 +197,19 @@ def sized_rows(
                 extra = account_columns(path, capital, cores) if kind == "tbill" else {}
                 if kind == "tbill":
                     extra |= benchmark_columns(path, ledger, book, rates, capital)
-                m = extra | metrics.summary(
+                m = metrics.summary(
                     path.days,
                     path.equity,
                     rates_for(book, "tbill"),
                     path.committed,
                     path.cycle_pnl,
                     capital,
+                    path.interest,
                 )
+                m |= extra | versus(m, extra, cores["SPY"], capital)
                 key = {"strategy": sid, "name": name, "level": level.value, "timing": timing.value,
                        "rate": kind, "capital": capital, "sizing": sizing.value}  # fmt: skip
-                years = metrics.by_year(path.days, path.equity)
+                years = metrics.by_year(path.days, path.equity, capital)
                 eps = {
                     f"ep_{k}": metrics.window_return(path.days, path.equity, lo, hi)
                     for k, (lo, hi) in episodes.items()
@@ -207,16 +235,17 @@ def variants(sid: str) -> list[tuple[Level, Timing]]:
     return [(level, timing) for level in Level for timing in Timing]
 
 
-# GP-23 §3: the original rules, where the hourly window's data is
-HOURLY_WINDOW = frozenset({"A1", "A1h", "A4", "A4h"})
+# GP-23 §3: the hourly forms, and the daily forms beside them, over the hourly window only. A1
+# and A4 themselves run over the whole window since step 3 (GP-26).
+HOURLY_WINDOW = frozenset({"A1w", "A1h", "A4w", "A4h"})
 
 
 BAR_FILLED = frozenset({"A1h", "A4h"})
 
 
 def book_for(sid: str, name: str, base: Book, cfg: Mapping[str, Any]) -> Book | None:
-    """The run's book: the whole window, or the hourly window for A1 and A1h (None without
-    hourly bars)."""
+    """The run's book: the whole window, or the hourly window for A1h, A4h and their daily
+    counterparts A1w and A4w (None without hourly bars)."""
     if sid not in HOURLY_WINDOW:
         return base
     from research.greek_portfolio_construction.phase2 import hourlysim

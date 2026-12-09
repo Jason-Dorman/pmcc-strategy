@@ -125,7 +125,7 @@ hours on 2026-12-04 (~0.1 s a RIC).
     well above realized (2020). The runs showed they don't always: a credit spread's wing (a
     further 1.5% out) and, when implied vol jumps before realized follows, the short itself can
     lie past them. 263 decisions are such gaps, among them C1's, C2's and D1's last entries
-    before the 2020 crash (`DATA_QUALITY.md` §6; SPEC GP-25 › The band's edge).
+    before the 2020 crash (`DATA_QUALITY.md` §10; SPEC GP-25 › The band's edge).
 - **Each contract once.** A contract's daily bars run from the first decision that needs it to
   its expiry (or 2026-12-03). The same contract asked by several decisions is asked once.
 - **Steps.** Each name's strike step is measured per month before its band is asked.
@@ -226,10 +226,23 @@ run, never estimated.
 | 3 | W7 | 41,028–42,234 | 3,603–4,902 | 1.6 M | 4.1 | 41–141 | A1, A4 |
 | 4 | T | hundreds | — | — | — | — | the decisions stopped at a data gap, including B1r |
 
-Step 1 ran on 2026-12-08 after the PO's approval (GP-23 §4): 46,742 RIC requests, 6,407 API
-calls, 10.8 M rows, 31 MB, 70 minutes (`DATA_QUALITY.md` §4). Steps 2 and 3 are not authorised.
-Stage T ran for the hourly window's cost-basis calls only (`SPEC.md` GP-25; `DATA_QUALITY.md`
-§5).
+What ran:
+
+- **Step 1** ran on 2026-12-08 after the PO's approval (GP-23 §4): 46,742 RIC requests, 6,407 API
+  calls, 10.8 M rows, 31 MB, 70 minutes (`DATA_QUALITY.md` §4).
+- **Stage T** ran for the hourly window's cost-basis calls (`SPEC.md` GP-25; `DATA_QUALITY.md`
+  §5).
+- **Steps 2 and 3** ran on 2026-12-09 after the PO's approval (`SPEC.md` GP-26), each after its
+  own `--plan-only` estimate, both within the table above. Step 2's plan was 7,812 contracts (880
+  reused, 6,932 asked, 25 MB, 7 to 23 minutes), and it took 24 minutes. Step 3's plan was 43,525
+  contracts (12,471 reused from the hourly window and ORD, 31,054 asked, 3 MB, 31 to 104
+  minutes), and it took 50 minutes (`DATA_QUALITY.md` §6, §7).
+- **The top-up** (step 4, the runs' own gaps) ran on 2026-12-09 in three rounds under GP-26's
+  scopes 1 to 3: 4,014 contract requests, 2,730 API calls, 16 minutes (`DATA_QUALITY.md` §8). It
+  was not "hundreds", because A2's cost-basis calls alone wanted about 3,000, most of them never
+  listed.
+- **Not pulled:** scope 4, A1's and A4's cost-basis calls and longs over the full window (11,336
+  contracts in round 3's plan), which awaits the PO.
 
 ### 3.6 An hourly window: pulled (GP-23 §3)
 
@@ -261,3 +274,6 @@ question for the PO (`SPEC.md` GP-22).
 - **Unlisted strikes.** An unlisted strike gets no data. Whether that is an unlisted strike or a
   gap in LSEG can't always be told apart; misses are kept in each sidecar.
 - **SOFI** starts in June 2021, so its results cover 2021–2026 only, with no 2018 or 2020 regime.
+- **F's contracts across its 2023–2025 February ex-dates** answer under neither the standard
+  root nor any spelling the pulls asked, so F's LEAP- and L180-based runs hold no long from mid
+  2023 (`DATA_QUALITY.md` §9).

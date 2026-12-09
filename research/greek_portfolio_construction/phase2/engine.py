@@ -202,6 +202,36 @@ def past_edge(
     return abs(abs(float(est)) - target) < abs(d - target)
 
 
+TARGET_SEARCH = 0.6  # how far past the edge (a share of the strike) the target is looked for
+
+
+def target_strike(book: Book, day: date, c: C, target: float, step: float) -> float:
+    """Where "Δ≈target" would lie past `c`, on `step`, priced at `c`'s own IV (as `past_edge`):
+    the first strike outward whose |Δ| reaches `target`, or the search's end. An estimate for
+    the top-up (GP-26), which asks a few steps beyond it; skew can put the rule's contract
+    further out, and a later round asks again."""
+    q = book.q(c, day)
+    assert q is not None
+    assert q.delta is not None
+    assert q.iv is not None
+    lower = (abs(q.delta) > target) == (c.right == "P")
+    n = max(int(TARGET_SEARCH * c.strike / step), 1)
+    ks = np.array([c.strike + (-i if lower else i) * step for i in range(1, n + 1)])
+    ks = ks[ks > 0]
+    if ks.size == 0:
+        return c.strike
+    x, t = book.x, (c.expiry - day).days / 365
+    i = x.index(day)
+    d = vbsm.greeks(
+        np.full(ks.size, c.right == "C"), np.full(ks.size, x.close[i]), ks,
+        np.full(ks.size, t), np.full(ks.size, x.r[i]), np.full(ks.size, x.q[i]),
+        np.full(ks.size, q.iv),
+    )[0]  # fmt: skip
+    near = (np.abs(d) <= target) if abs(q.delta) > target else (np.abs(d) >= target)
+    reached = np.nonzero(near)[0]
+    return float(ks[reached[0]] if reached.size else ks[-1])
+
+
 def nearest_strike(book: Book, day: date, expiry: date, right: str, k: float) -> C | None:
     got = book.listed(day, expiry, right)
     return min(got, key=lambda c: (abs(c.strike - k), c.strike)) if got else None
@@ -240,6 +270,7 @@ class Cycle:
     legs: str
     end: date | None = None
     flags: list[str] = field(default_factory=list[str])
+    continues: int | None = None  # a retained position: at most the units of this cycle (GP-26)
 
 
 @final

@@ -86,6 +86,9 @@ def run(
         for c, amount in sorted(ledger.flow[i].items()):
             if c >= 0 and c not in n_of:
                 n_of[c] = _size(ledger.cycles[c], sizing, equity_on, cash, capital, out)
+                prior = ledger.cycles[c].continues
+                if prior is not None:  # a retained leg: never more units than were held
+                    n_of[c] = min(n_of[c], n_of.get(prior, 0))
             n = n_of.get(c, 0)
             cash += n * amount
             out.cycle_pnl[c] = out.cycle_pnl.get(c, 0.0) + n * amount
