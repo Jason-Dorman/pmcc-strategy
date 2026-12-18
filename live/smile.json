@@ -1,48 +1,54 @@
 {
-  "session": "2026-12-16",
+  "session": "2026-12-17",
   "expiry": "2026-12-18",
-  "close": "123.06",
-  "pick": "120.00",
+  "close": "137.97",
+  "pick": "135.00",
   "straddle": {
-    "strike": "125.00",
-    "price": "6.185"
+    "strike": "140.00",
+    "price": "4.905"
   },
   "points": [
     {
-      "strike": "110.00",
-      "right": "put",
-      "iv": 0.98437,
-      "delta": -0.057127
-    },
-    {
-      "strike": "115.00",
-      "right": "put",
-      "iv": 0.904859,
-      "delta": -0.147241
-    },
-    {
-      "strike": "120.00",
-      "right": "put",
-      "iv": 0.85122,
-      "delta": -0.33183
-    },
-    {
       "strike": "125.00",
-      "right": "call",
-      "iv": 0.831701,
-      "delta": 0.413146
+      "right": "put",
+      "iv": 0.992762,
+      "delta": -0.026922
     },
     {
       "strike": "130.00",
-      "right": "call",
-      "iv": 0.841547,
-      "delta": 0.19884
+      "right": "put",
+      "iv": 0.819194,
+      "delta": -0.078995
     },
     {
       "strike": "135.00",
+      "right": "put",
+      "iv": 0.795565,
+      "delta": -0.292452
+    },
+    {
+      "strike": "140.00",
       "right": "call",
-      "iv": 0.886603,
-      "delta": 0.084629
+      "iv": 0.773496,
+      "delta": 0.367827
+    },
+    {
+      "strike": "145.00",
+      "right": "call",
+      "iv": 0.824572,
+      "delta": 0.129837
+    },
+    {
+      "strike": "150.00",
+      "right": "call",
+      "iv": 0.939371,
+      "delta": 0.047138
+    },
+    {
+      "strike": "152.50",
+      "right": "call",
+      "iv": 1.016708,
+      "delta": 0.031963
     }
   ]
 }
